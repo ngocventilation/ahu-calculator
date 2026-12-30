@@ -196,7 +196,7 @@ window.Calculators.wheel = {
       },
       {
         label: vi ? "Năng lượng thu hồi" : "Recovered energy",
-        expr: `Q_total = ${mS.toFixed(4)} × (${oa.h.toFixed(2)} − ${sa.h.toFixed(2)}) = ${qTotal.toFixed(2)} kW (${U.fmt(qTotal, "power", sys)} ${pwUnit});  Q_s = ${mS.toFixed(4)} × ${cpS.toFixed(4)} × (${oa.db.toFixed(1)} − ${sa.db.toFixed(2)}) = ${qSens.toFixed(2)} kW;  Q_L = ${qLat.toFixed(2)} kW`
+        expr: `Q_total = ${mS.toFixed(4)} × (${oa.h.toFixed(2)} − ${sa.h.toFixed(2)}) = ${qTotal.toFixed(2)} kW${sys === "IP" ? ` (${U.fmt(qTotal, "power", sys)} ${pwUnit})` : ""};  Q_s = ${mS.toFixed(4)} × ${cpS.toFixed(4)} × (${oa.db.toFixed(1)} − ${sa.db.toFixed(2)}) = ${qSens.toFixed(2)} kW;  Q_L = ${qLat.toFixed(2)} kW`
       },
       {
         label: vi ? "Hiệu suất tổng" : "Total effectiveness",
@@ -326,7 +326,7 @@ window.Calculators.wheel = {
         <foreignObject x="285" y="285" width="250" height="28">
           <div class="svg-pill-group" xmlns="http://www.w3.org/1999/xhtml">
             <button type="button" class="${s.wheelType === "enthalpy" ? "active" : ""}" data-svg-preset="enthalpy">${vi ? "Enthalpy" : "Enthalpy"}</button>
-            <button type="button" class="${s.wheelType === "sensible" ? "active" : ""}" data-svg-preset="sensible">${vi ? "Hiện (Sensible)" : "Sensible"}</button>
+            <button type="button" class="${s.wheelType === "sensible" ? "active" : ""}" data-svg-preset="sensible">${vi ? "Hiện" : "Sensible"}</button>
             <button type="button" class="${s.wheelType === "custom" ? "active" : ""}" data-svg-preset="custom">${vi ? "Tuỳ chỉnh" : "Custom"}</button>
           </div>
         </foreignObject>

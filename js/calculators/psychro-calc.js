@@ -49,11 +49,14 @@ window.Calculators.psychro = {
 
     function curvePath(rhPct) {
       let d = "";
-      for (let t = 0; t <= 50; t += 1) {
-        const wg = Math.min(P.WFromDbRh(t, rhPct, p) * 1000, yMax);
+      let started = false;
+      for (let t = 0; t <= 50; t += 0.5) {
+        const wg = P.WFromDbRh(t, rhPct, p) * 1000;
+        if (wg > yMax) break;
         const x = xOf(t).toFixed(1);
         const y = yOf(wg).toFixed(1);
-        d += t === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`;
+        d += !started ? `M ${x} ${y}` : ` L ${x} ${y}`;
+        started = true;
       }
       return d;
     }
@@ -71,7 +74,17 @@ window.Calculators.psychro = {
     }
 
     const rhCurves = [20, 40, 60, 80, 100]
-      .map((rh) => `<path d="${curvePath(rh)}" fill="none" stroke="${rh === 100 ? "#0f172a" : "#94a3b8"}" stroke-width="${rh === 100 ? 2.2 : 1.1}" stroke-dasharray="${rh === 100 ? "" : "4,3"}"/>`)
+      .map((rh) => {
+        const path = `<path d="${curvePath(rh)}" fill="none" stroke="${rh === 100 ? "#0f172a" : "#94a3b8"}" stroke-width="${rh === 100 ? 2.2 : 1.1}" stroke-dasharray="${rh === 100 ? "" : "4,3"}"/>`;
+        // Place small label at a clean temperature along the curve
+        const labelT = rh === 100 ? 26 : rh === 80 ? 31 : rh === 60 ? 36 : rh === 40 ? 41 : 44;
+        const labelW = P.WFromDbRh(labelT, rh, p) * 1000;
+        const label =
+          labelW <= yMax - 1
+            ? `<text x="${(xOf(labelT) - 2).toFixed(1)}" y="${(yOf(labelW) - 4).toFixed(1)}" text-anchor="end" font-size="9" font-weight="600" fill="${rh === 100 ? "#0f172a" : "#64748b"}">${rh}%</text>`
+            : "";
+        return path + label;
+      })
       .join("");
 
     const px = xOf(Math.min(Math.max(st.db, xMin), xMax));

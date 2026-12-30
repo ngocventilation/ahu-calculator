@@ -175,6 +175,13 @@
       }
     }
 
+    // Show inline-edit hint only on schematics that have embedded inputs
+    const hasSvgInputs = !!$("#diagramWrap [data-svg-field]");
+    const hintEl = $("#diagramHintText");
+    if (hintEl && hintEl.parentElement) {
+      hintEl.parentElement.style.display = hasSvgInputs ? "flex" : "none";
+    }
+
     // KPIs
     $("#kpiGrid").innerHTML = res.kpis
       .map(
