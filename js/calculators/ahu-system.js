@@ -358,12 +358,12 @@ window.Calculators.system = {
     ].filter(Boolean).join(" · ");
 
     const sections = [];
-    if (hasExhaust) sections.push({ type: hasErw ? "erw" : "exhaust", w: hasErw ? 76 : 56 });
-    if (hasFilterG4 || hasFilterF7) sections.push({ type: "filters", w: hasFilterG4 && hasFilterF7 ? 64 : 44 });
-    if (hasCoil) sections.push({ type: "coil", w: 72 });
-    sections.push({ type: "fan", w: 68 });
+    if (hasExhaust) sections.push({ type: hasErw ? "erw" : "exhaust", w: hasErw ? 82 : 62 });
+    if (hasFilterG4 || hasFilterF7) sections.push({ type: "filters", w: hasFilterG4 && hasFilterF7 ? 72 : 48 });
+    if (hasCoil) sections.push({ type: "coil", w: 88 });
+    sections.push({ type: "fan", w: 78 });
 
-    const ahuX = 248;
+    const ahuX = 268;
     const ahuY = 104;
     const ahuH = 88;
     let cx = ahuX;
@@ -377,7 +377,7 @@ window.Calculators.system = {
     const roomX = ahuRight + 148;
     const roomW = 132;
     const svgW = roomX + roomW + 24;
-    const svgH = 276;
+    const svgH = 308;
 
     let secSvg = "";
     let topCtrlSvg = "";
@@ -393,7 +393,7 @@ window.Calculators.system = {
           <line x1="${mx - 5}" y1="${ahuY + 12}" x2="${mx - 5}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
           <line x1="${mx}" y1="${ahuY + 12}" x2="${mx}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
           <line x1="${mx + 5}" y1="${ahuY + 12}" x2="${mx + 5}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
-          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f766e">ERW</text>
+          <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f766e">ERW</text>
         `;
         topCtrlSvg += `
           <path d="M ${mx} ${ahuY} L ${mx} 52" fill="none" stroke="#78716c" stroke-width="2" marker-end="url(#sch-arr-ea)"/>
@@ -403,7 +403,7 @@ window.Calculators.system = {
       } else if (sec.type === "exhaust") {
         secSvg += `
           <path d="M ${mx} ${ahuY + 34} L ${mx} ${ahuY}" fill="none" stroke="#78716c" stroke-width="1.8"/>
-          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#57534e">EA</text>
+          <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#57534e">EA</text>
         `;
         topCtrlSvg += `
           <path d="M ${mx} ${ahuY} L ${mx} 52" fill="none" stroke="#78716c" stroke-width="2" marker-end="url(#sch-arr-ea)"/>
@@ -419,21 +419,21 @@ window.Calculators.system = {
               <path d="M ${mx + 2} ${ahuY + 36} L ${mx + 20} ${ahuY + 41} L ${mx + 20} ${ahuY + 48} L ${mx + 2} ${ahuY + 53} Z"/>
               <path d="M ${mx + 2} ${ahuY + 56} L ${mx + 20} ${ahuY + 61} L ${mx + 20} ${ahuY + 68} L ${mx + 2} ${ahuY + 73} Z"/>
             </g>
-            <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">G4+F7</text>
+            <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">G4+F7</text>
           `;
         } else {
           secSvg += `
             <polyline points="${mx + 4},${ahuY + 14} ${mx - 6},${ahuY + 26} ${mx + 4},${ahuY + 38} ${mx - 6},${ahuY + 50} ${mx + 4},${ahuY + 62} ${mx - 6},${ahuY + 74}" fill="none" stroke="#475569" stroke-width="1.6"/>
-            <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">${hasFilterG4 ? "G4" : "F7"}</text>
+            <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">${hasFilterG4 ? "G4" : "F7"}</text>
           `;
         }
       } else if (sec.type === "coil") {
         secSvg += `
           <rect x="${mx - 18}" y="${ahuY + 12}" width="36" height="64" rx="2" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.3"/>
           <path d="M ${mx - 10} ${ahuY + 20} L ${mx + 10} ${ahuY + 28} L ${mx - 10} ${ahuY + 36} L ${mx + 10} ${ahuY + 44} L ${mx - 10} ${ahuY + 52} L ${mx + 10} ${ahuY + 60} L ${mx - 10} ${ahuY + 68}" fill="none" stroke="#0b5cad" stroke-width="1.9" stroke-linejoin="round"/>
-          <!-- Condensate drain tick -->
-          <path d="M ${mx} ${ahuY + 76} L ${mx} ${ahuY + 98} L ${mx + 22} ${ahuY + 98}" fill="none" stroke="#0284c7" stroke-width="1.5"/>
-          <text x="${mx + 26}" y="${ahuY + 101}" font-size="8" font-weight="700" fill="#0369a1">${U.fmt(condLh, "condensate", sys, 1)} ${condU}</text>
+          <!-- Condensate drain tick centered cleanly inside coil column -->
+          <line x1="${mx}" y1="${ahuY + 76}" x2="${mx}" y2="${ahuY + ahuH + 4}" stroke="#0284c7" stroke-width="1.6"/>
+          <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.3" font-weight="700" fill="#0369a1">${U.fmt(condLh, "condensate", sys, 1)} ${condU}</text>
         `;
         // Top CHWS/CHWR valve + TIC·HIC sensor dashed control line to Room
         topCtrlSvg += `
@@ -450,15 +450,15 @@ window.Calculators.system = {
           <path d="M ${mx} ${ahuY + 44} Q ${mx - 10} ${ahuY + 26} ${mx + 8} ${ahuY + 28} Q ${mx + 6} ${ahuY + 40} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
           <path d="M ${mx} ${ahuY + 44} Q ${mx + 16} ${ahuY + 50} ${mx + 6} ${ahuY + 62} Q ${mx - 2} ${ahuY + 54} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
           <path d="M ${mx} ${ahuY + 44} Q ${mx - 16} ${ahuY + 56} ${mx - 14} ${ahuY + 38} Q ${mx - 6} ${ahuY + 42} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
-          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369a1">${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}</text>
+          <text x="${mx}" y="${ahuY + ahuH + 15}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369a1">${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}</text>
         `;
       }
     });
 
     const ahuMidX = ahuX + ahuW / 2;
     const midY = ahuY + ahuH / 2; // 148
-    const mixX = 186;
-    const loopY = 236;
+    const mixX = 180;
+    const loopY = 266;
 
     const svgHtml = `
       <svg viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clean Architectural AHU Schematic">
@@ -494,17 +494,17 @@ window.Calculators.system = {
         ${
           hasMixing
             ? `
-          <!-- Mixing node & MA line -->
+          <!-- Mixing node & MA line (widened for crisp separation) -->
           <circle cx="${mixX}" cy="${midY}" r="5" fill="#ffffff" stroke="#475569" stroke-width="1.8"/>
           <line x1="${mixX + 5}" y1="${midY}" x2="${ahuX - 3}" y2="${midY}" stroke="#475569" stroke-width="1.8" marker-end="url(#sch-arr-ma)"/>
-          <rect x="${mixX + 10}" y="${midY - 28}" width="38" height="18" rx="5" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.2"/>
-          <text x="${mixX + 29}" y="${midY - 16}" text-anchor="middle" font-size="9" font-weight="800" fill="#4338ca">MA</text>
-          <text x="${mixX + 29}" y="${midY + 16}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569">${U.fmt(ma.db, "temp", sys)} ${tU}</text>
+          <rect x="${mixX + 20}" y="${midY - 28}" width="38" height="18" rx="5" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.2"/>
+          <text x="${mixX + 39}" y="${midY - 16}" text-anchor="middle" font-size="9" font-weight="800" fill="#4338ca">MA</text>
+          <text x="${mixX + 39}" y="${midY + 16}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569">${U.fmt(ma.db, "temp", sys)} ${tU}</text>
 
-          <!-- Return Air (RA) dashed loop from Room back to mixing node -->
+          <!-- Return Air (RA) dashed loop from Room back to mixing node (generous clearance below AHU labels) -->
           <path d="M ${roomX + roomW / 2} ${ahuY + ahuH + 8} L ${roomX + roomW / 2} ${loopY} L ${mixX} ${loopY} L ${mixX} ${midY + 8}" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#sch-arr-ra)"/>
-          <rect x="${ahuMidX - 42}" y="${loopY - 12}" width="116" height="22" rx="6" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1.2"/>
-          <text x="${ahuMidX + 16}" y="${loopY + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#6d28d9">
+          <rect x="${ahuMidX - 66}" y="${loopY - 12}" width="132" height="22" rx="6" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1.2"/>
+          <text x="${ahuMidX}" y="${loopY + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#6d28d9">
             RA · ${U.fmt(raFlow, "flow", sys)} ${fU} (${raPct}%)
           </text>
         `
@@ -516,11 +516,11 @@ window.Calculators.system = {
         ${topCtrlSvg}
         ${secSvg}
 
-        <!-- AHU Summary Caption underneath casing -->
-        <text x="${ahuMidX}" y="${ahuY + ahuH + 28}" text-anchor="middle" font-size="10" font-weight="800" fill="#0b5cad">
+        <!-- AHU Summary Caption cleanly between component labels and RA loop -->
+        <text x="${ahuMidX}" y="${ahuY + ahuH + 34}" text-anchor="middle" font-size="10" font-weight="800" fill="#0b5cad">
           AHU · ${hasCoil ? `${U.fmt(qCoil, "power", sys, 1)} ${pwU}` : `${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}`}
         </text>
-        ${hasCoil ? `<text x="${ahuMidX}" y="${ahuY + ahuH + 41}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">CA ${U.fmt(offCoil.db, "temp", sys)} ${tU} · ${U.fmtNum(offCoil.rh, 0)}% RH</text>` : ""}
+        ${hasCoil ? `<text x="${ahuMidX}" y="${ahuY + ahuH + 47}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">CA ${U.fmt(offCoil.db, "temp", sys)} ${tU} · ${U.fmtNum(offCoil.rh, 0)}% RH</text>` : ""}
 
         <!-- Supply Air (SA) Duct Line + Pill + Inline Flow Input -->
         <line x1="${ahuRight}" y1="${midY}" x2="${roomX - 4}" y2="${midY}" stroke="#0b5cad" stroke-width="2.6" marker-end="url(#sch-arr-sa)"/>
