@@ -710,6 +710,28 @@ window.Calculators.system = {
     `;
   },
 
+  renderQuickBar(s, lang) {
+    const vi = lang === "vi";
+    const items = [
+      { field: "hasExhaust", label: vi ? "Gió thải (EA)" : "Exhaust (EA)", checked: !!s.hasExhaust, disabled: false },
+      { field: "hasErw", label: vi ? "Bánh xe ERW" : "ERW Wheel", checked: !!(s.hasExhaust && s.hasErw), disabled: !s.hasExhaust },
+      { field: "hasMixing", label: vi ? "Buồng trộn (RA)" : "Mixing (RA)", checked: !!s.hasMixing, disabled: false },
+      { field: "hasCoil", label: "Cooling Coil", checked: !!s.hasCoil, disabled: false },
+      { field: "hasFilterG4", label: vi ? "Lọc G4" : "Filter G4", checked: !!s.hasFilterG4, disabled: false },
+      { field: "hasFilterF7", label: vi ? "Lọc F7/F9" : "Bag F7/F9", checked: !!s.hasFilterF7, disabled: false }
+    ];
+    return `
+      <span class="quick-bar-label">${vi ? "Khoang AHU:" : "Sections:"}</span>
+      ${items
+        .map(
+          (it) => `<button type="button" class="quick-chip ${it.checked ? "active" : ""}" data-quick-toggle="${it.field}" ${it.disabled ? "disabled" : ""} aria-pressed="${it.checked}">
+            <span class="dot"></span>${it.label}
+          </button>`
+        )
+        .join("")}
+    `;
+  },
+
   handleSpecialAction() { return false; },
   onFieldChange(field, s) {
     if (field === "hasExhaust" && !s.hasExhaust) {

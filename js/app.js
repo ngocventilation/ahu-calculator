@@ -175,11 +175,25 @@
       }
     }
 
+    // Quick component toggle bar (above schematic)
+    const quickBarEl = $("#diagramQuickBar");
+    if (quickBarEl) {
+      quickBarEl.innerHTML = calc.renderQuickBar ? calc.renderQuickBar(data, state.lang) : "";
+    }
+
     // Show inline-edit hint only on schematics that have embedded inputs
     const hasSvgInputs = !!$("#diagramWrap [data-svg-field]");
     const hintEl = $("#diagramHintText");
     if (hintEl && hintEl.parentElement) {
       hintEl.parentElement.style.display = hasSvgInputs ? "flex" : "none";
+    }
+
+    // Keep enlarged diagram modal live-synced if currently open
+    if ($("#enlargeModal").classList.contains("open")) {
+      const mQuick = calc.renderQuickBar
+        ? `<div class="diagram-quick-bar modal-quick-bar">${calc.renderQuickBar(data, state.lang)}</div>`
+        : "";
+      $("#enlargeBody").innerHTML = `${mQuick}${res.svgHtml}`;
     }
 
     // KPIs
@@ -429,11 +443,30 @@
       updatePrintHeader();
     });
 
+    // Quick toggle chips (above diagram & inside enlarged modal)
+    const handleQuickToggle = (e) => {
+      const chip = e.target.closest("[data-quick-toggle]");
+      if (!chip || chip.disabled) return;
+      const field = chip.dataset.quickToggle;
+      const data = state.data[state.activeCalc];
+      const calc = window.Calculators[state.activeCalc];
+      data[field] = !data[field];
+      if (calc.onFieldChange) calc.onFieldChange(field, data);
+      renderAll();
+    };
+    $("#diagramQuickBar").addEventListener("click", handleQuickToggle);
+    $("#enlargeBody").addEventListener("click", handleQuickToggle);
+
     // Enlarge diagram modal
     $("#btnEnlarge").addEventListener("click", () => {
       if (!lastResult) return;
-      $("#enlargeTitle").textContent = window.Calculators[state.activeCalc].title(state.lang);
-      $("#enlargeBody").innerHTML = lastResult.svgHtml;
+      const calc = window.Calculators[state.activeCalc];
+      const data = state.data[state.activeCalc];
+      $("#enlargeTitle").textContent = calc.title(state.lang);
+      const mQuick = calc.renderQuickBar
+        ? `<div class="diagram-quick-bar modal-quick-bar">${calc.renderQuickBar(data, state.lang)}</div>`
+        : "";
+      $("#enlargeBody").innerHTML = `${mQuick}${lastResult.svgHtml}`;
       $("#enlargeModal").classList.add("open");
     });
 

@@ -646,6 +646,80 @@ body {
   cursor: not-allowed;
 }
 
+/* Inline quick-toggle bar directly above the schematic (and inside enlarged modal) */
+.diagram-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  background: #f4f7fb;
+  border-bottom: 1px solid var(--border-light);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.diagram-quick-bar:empty {
+  display: none;
+}
+
+.quick-bar-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin-right: 2px;
+}
+
+.quick-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-base);
+  background: #fff;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.quick-chip:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+}
+
+.quick-chip.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(11, 92, 173, 0.28);
+}
+
+.quick-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quick-chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.modal-quick-bar {
+  margin: -18px -18px 14px -18px;
+}
+
 /* ==========================================================================
    Right Column: Diagram, KPIs, Table, Working
    ========================================================================== */
@@ -1189,3 +1263,115 @@ table.data-table tbody tr:hover {
     min-width: 0 !important;
   }
 }
+
+/* ==========================================================================
+   Enhanced Visual Polish (Desktop & Mobile)
+   ========================================================================== */
+
+.card {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.kpi-card {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-base);
+}
+
+.kpi-card.highlight {
+  background: linear-gradient(135deg, #eaf2fb 0%, #f5f9ff 100%);
+  border-color: #93c5fd;
+}
+
+table.data-table tbody tr:nth-child(even) {
+  background: #fafcfe;
+}
+
+.working-row {
+  border-left: 3px solid var(--accent-primary);
+}
+
+.diagram-wrap {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+@media (max-width: 640px) {
+  .main-container {
+    padding: 12px 12px 24px 12px;
+  }
+
+  .header-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .calc-nav-inner {
+    padding: 0 8px;
+  }
+
+  .calc-tab {
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+
+  .page-intro h1 {
+    font-size: 1.2rem;
+  }
+
+  .toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  .toolbar-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .btn {
+    white-space: nowrap;
+    font-size: 0.78rem;
+    padding: 6px 10px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .kpi-card {
+    padding: 10px 11px;
+  }
+
+  .kpi-value {
+    font-size: 1.12rem;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-card {
+    border-radius: var(--radius-md);
+    max-height: 94vh;
+  }
+
+  .modal-body {
+    padding: 12px;
+  }
+
+  .modal-quick-bar {
+    margin: -12px -12px 12px -12px;
+  }
+}
+
