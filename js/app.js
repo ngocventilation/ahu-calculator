@@ -5,19 +5,19 @@
  */
 
 (function () {
-  const CALC_ORDER = ["wheel", "coil", "plate", "heatpipe", "mixing", "system", "psychro"];
+  const CALC_ORDER = ["system", "wheel", "coil", "mixing", "plate", "heatpipe", "psychro"];
   const NAV_KEYS = {
+    system: "navSystem",
     wheel: "navWheel",
     coil: "navCoil",
+    mixing: "navMixing",
     plate: "navPlate",
     heatpipe: "navHeatPipe",
-    mixing: "navMixing",
-    system: "navSystem",
     psychro: "navPsychro"
   };
 
   let state = {
-    activeCalc: "wheel",
+    activeCalc: "system",
     unitSys: "SI",
     lang: "vi",
     data: {}
@@ -73,9 +73,26 @@
     renderTabs();
   }
 
+  function getVisibleTabs() {
+    const sysCfg = state.data.system || {};
+    return CALC_ORDER.filter((id) => {
+      if (id === "system" || id === "psychro") return true;
+      if (id === "wheel") return !!(sysCfg.hasExhaust && sysCfg.hasErw);
+      if (id === "coil") return !!sysCfg.hasCoil;
+      if (id === "mixing") return !!sysCfg.hasMixing;
+      if (id === "plate") return !!sysCfg.hasPlate;
+      if (id === "heatpipe") return !!sysCfg.hasHeatPipe;
+      return true;
+    });
+  }
+
   function renderTabs() {
     const nav = $("#calcTabs");
-    nav.innerHTML = CALC_ORDER.map((id) => {
+    const visible = getVisibleTabs();
+    if (!visible.includes(state.activeCalc)) {
+      state.activeCalc = "system";
+    }
+    nav.innerHTML = visible.map((id) => {
       const label = window.I18N.t(NAV_KEYS[id], state.lang);
       return `<button type="button" class="calc-tab ${state.activeCalc === id ? "active" : ""}" data-calc="${id}">${label}</button>`;
     }).join("");
@@ -244,6 +261,7 @@
   }
 
   function renderAll() {
+    renderTabs();
     const calc = window.Calculators[state.activeCalc];
     const data = state.data[state.activeCalc];
     $("#inputPanelBody").innerHTML = calc.renderInputs(data, state.unitSys, state.lang);

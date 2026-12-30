@@ -27,6 +27,8 @@ window.Calculators.system = {
     hasFilterG4: true,
     hasFilterF7: true,
     hasCoil: true,
+    hasPlate: false,
+    hasHeatPipe: false,
 
     supplyFlow: 3000,    // L/s
     oaFlow: 900,         // L/s
@@ -641,7 +643,10 @@ window.Calculators.system = {
           ${chip("hasCoil", "Cooling Coil", s.hasCoil)}
           ${chip("hasFilterG4", vi ? "Lọc thô G4" : "Filter G4", s.hasFilterG4)}
           ${chip("hasFilterF7", vi ? "Lọc túi F7/F9" : "Bag F7/F9", s.hasFilterF7)}
+          ${chip("hasPlate", vi ? "Trao đổi tấm (PHE)" : "Plate HX (PHE)", s.hasPlate)}
+          ${chip("hasHeatPipe", "Heat Pipe (WAHX)", s.hasHeatPipe)}
         </div>
+        <p class="hidden-note">${vi ? "Chỉ những tab tương ứng với thành phần được tích chọn mới hiển thị trên thanh menu." : "Only tabs for ticked components appear in the top navigation bar."}</p>
       </div>
 
       <div class="input-section">
@@ -723,7 +728,9 @@ window.Calculators.system = {
       { field: "hasMixing", label: vi ? "Buồng trộn (RA)" : "Mixing (RA)", checked: !!s.hasMixing, disabled: false },
       { field: "hasCoil", label: "Cooling Coil", checked: !!s.hasCoil, disabled: false },
       { field: "hasFilterG4", label: vi ? "Lọc G4" : "Filter G4", checked: !!s.hasFilterG4, disabled: false },
-      { field: "hasFilterF7", label: vi ? "Lọc F7/F9" : "Bag F7/F9", checked: !!s.hasFilterF7, disabled: false }
+      { field: "hasFilterF7", label: vi ? "Lọc F7/F9" : "Bag F7/F9", checked: !!s.hasFilterF7, disabled: false },
+      { field: "hasPlate", label: "PHE", checked: !!s.hasPlate, disabled: false },
+      { field: "hasHeatPipe", label: "Heat Pipe", checked: !!s.hasHeatPipe, disabled: false }
     ];
     return `
       <span class="quick-bar-label">${vi ? "Khoang AHU:" : "Sections:"}</span>
