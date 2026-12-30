@@ -56,6 +56,8 @@
     $("#btnEnlarge").textContent = t("enlargeBtn");
     $("#diagramHintText").textContent = t("diagramHint");
     $("#stateTableTitle").textContent = t("stateTableTitle");
+    const liveEl = $("#liveIndicatorText");
+    if (liveEl) liveEl.textContent = state.lang === "vi" ? "Tự động cập nhật" : "Live updating";
     $("#workingTitle").textContent = t("workingTitle");
     $("#methodTitle").textContent = t("methodTitle");
     $("#assumptionsTitle").textContent = t("assumptionsTitle");
@@ -196,13 +198,25 @@
       $("#enlargeBody").innerHTML = `${mQuick}${res.svgHtml}`;
     }
 
+    // Optional Live Psychrometric Process Chart
+    const extraEl = $("#extraChartSlot");
+    if (extraEl) {
+      if (res.extraChartHtml) {
+        extraEl.innerHTML = res.extraChartHtml;
+        extraEl.style.display = "block";
+      } else {
+        extraEl.innerHTML = "";
+        extraEl.style.display = "none";
+      }
+    }
+
     // KPIs
     $("#kpiGrid").innerHTML = res.kpis
       .map(
         (k) => `
         <div class="kpi-card ${k.highlight ? "highlight" : ""}">
           <div class="kpi-label">${k.label}</div>
-          <div class="kpi-value">${k.value}</div>
+          <div class="kpi-value ${k.accent || ""}">${k.value}</div>
           ${k.sub ? `<div class="kpi-sub">${k.sub}</div>` : ""}
         </div>`
       )
@@ -272,7 +286,7 @@
     data[field] = siVal;
     if (calc.onFieldChange) calc.onFieldChange(field, data);
 
-    // Sync counterpart control without breaking typing focus
+    // Sync counterpart control without breaking typing/drag focus
     if (isSvg) {
       syncValueToForm(field, siVal, unitType);
       // If wheel eff changed via svg, update dropdown & counterpart
@@ -282,6 +296,11 @@
       }
       renderOutputsOnly();
     } else {
+      // Sync paired range <-> number inputs sharing the same data-field
+      $$(`#inputPanelBody [data-field="${field}"]`).forEach((peer) => {
+        if (peer === el) return;
+        peer.value = el.value;
+      });
       renderOutputsOnly();
     }
   }

@@ -1,8 +1,11 @@
 /**
- * Full AHU System Process Calculator (Modular Cutaway Schematic)
- * Users can tick/untick individual AHU sections (Exhaust EA, ERW, Mixing Box RA,
- * Pre-Filter G4, Bag Filter F7/F9, Cooling Coil). Unticked sections are omitted
- * from both the thermodynamics and the SVG schematic, and the casing compacts cleanly.
+ * Full AHU System Process Calculator
+ * Features:
+ *   - Modular section checkboxes (Exhaust EA, ERW, Mixing Box RA, G4, F7/F9, Cooling Coil)
+ *   - Live Psychrometric Process Chart (OA -> ERW -> MA -> CA -> SA) with enthalpy & RH grid
+ *   - Architectural AHU Schematic with Room box, RA return loop, and TIC·HIC sensor link
+ *   - Range sliders synced live with numeric inputs
+ *   - Zero third-party branding (strictly AHU Calculator Suite)
  */
 
 window.Calculators = window.Calculators || {};
@@ -14,21 +17,19 @@ window.Calculators.system = {
     lang === "vi" ? "Tính toán tổng thể AHU (End-to-End Process)" : "Full AHU System Calculator",
   subtitle: (lang) =>
     lang === "vi"
-      ? "Tích chọn từng khoang thành phần (Gió thải EA, ERW, Buồng trộn RA, Lọc G4/F7, Cooling Coil) — sơ đồ mặt cắt và phép tính tự động cập nhật."
-      : "Toggle each AHU section (Exhaust EA, ERW, Mixing Box RA, G4/F7 Filters, Cooling Coil) — both schematic and calculations update dynamically.",
+      ? "Tích chọn từng khoang (Gió thải EA, ERW, Buồng trộn RA, Lọc G4/F7, Cooling Coil) — đồ thị nhiệt ẩm Psychrometric và sơ đồ nguyên lý cập nhật trực tiếp."
+      : "Toggle each section (EA, ERW, RA Mixing, G4/F7 Filters, Cooling Coil) — live psychrometric chart and architectural schematic update immediately.",
 
   defaults: {
-    // Modular component checkboxes
-    hasExhaust: false,   // Gió thải (EA)
-    hasErw: false,       // Bánh xe thu hồi nhiệt (ERW — requires EA)
-    hasMixing: true,     // Buồng trộn gió hồi (RA)
-    hasFilterG4: true,   // Lọc thô G4
-    hasFilterF7: true,   // Lọc tinh túi F7/F9
-    hasCoil: true,       // Cooling Coil (dàn lạnh)
+    hasExhaust: false,
+    hasErw: false,
+    hasMixing: true,
+    hasFilterG4: true,
+    hasFilterF7: true,
+    hasCoil: true,
 
-    // Design parameters
-    supplyFlow: 3000,    // L/s total supply
-    oaFlow: 900,         // L/s outdoor air
+    supplyFlow: 3000,    // L/s
+    oaFlow: 900,         // L/s
     altitude: 0,
     oaDb: 36.0,
     oaWb: 28.0,
@@ -38,9 +39,200 @@ window.Calculators.system = {
     erwEffL: 70,         // %
     offCoilDb: 13.0,     // °C
     offCoilRh: 92.0,     // %
-    fanDp: 750,          // Pa total static pressure
-    fanEff: 65,          // % total efficiency (fan + motor + VFD)
+    fanDp: 750,          // Pa
+    fanEff: 65,          // %
     chwDeltaT: 5.0       // K
+  },
+
+  /**
+   * Build crisp live SVG Psychrometric Process Chart (DB 5..42 °C, W 0..25 g/kg).
+   * Plots constant-RH curves (10..100%), constant-enthalpy lines (h kJ/kg), and process arrows.
+   */
+  buildProcessChart(pts, flags, sys, lang, p) {
+    const P = window.Psychro;
+    const U = window.Units;
+    const vi = lang === "vi";
+    const tU = U.getUnit("temp", sys);
+    const wU = U.getUnit("humRatio", sys);
+    const hU = U.getUnit("enthalpy", sys);
+
+    const Wpx = 780, Hpx = 318;
+    const padL = 44, padR = 54, padT = 28, padB = 38;
+    const xMin = 5, xMax = 42, yMin = 0, yMax = 25;
+    const xOf = (t) => padL + ((t - xMin) / (xMax - xMin)) * (Wpx - padL - padR);
+    const yOf = (wg) => Hpx - padB - ((wg - yMin) / (yMax - yMin)) * (Hpx - padT - padB);
+
+    // Horizontal W gridlines + right axis ticks
+    let grid = "";
+    for (let w = 0; w <= 25; w += 5) {
+      const y = yOf(w).toFixed(1);
+      grid += `<line x1="${padL}" y1="${y}" x2="${Wpx - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="0.9"/>`;
+      grid += `<text x="${Wpx - padR + 8}" y="${(yOf(w) + 3.5).toFixed(1)}" font-size="9.5" font-weight="600" fill="#64748b">${w}</text>`;
+    }
+    // Vertical DB gridlines + bottom axis ticks
+    for (let t = 5; t <= 40; t += 5) {
+      const x = xOf(t).toFixed(1);
+      grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${Hpx - padB}" stroke="#e2e8f0" stroke-width="0.9"/>`;
+      const dispT = sys === "IP" ? Math.round((t * 9) / 5 + 32) : t;
+      grid += `<text x="${x}" y="${Hpx - padB + 16}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#64748b">${dispT}</text>`;
+    }
+
+    // Slanted constant-enthalpy lines (h = 20..100 kJ/kg)
+    let hLines = "";
+    for (let h = 20; h <= 100; h += 10) {
+      // Find saturation point at enthalpy h
+      let lo = -10, hi = 45;
+      for (let i = 0; i < 40; i++) {
+        const mid = 0.5 * (lo + hi);
+        if (P.enthalpy(mid, P.Ws(mid, p)) < h) lo = mid;
+        else hi = mid;
+      }
+      const tSat = 0.5 * (lo + hi);
+      const wSat = P.Ws(tSat, p) * 1000;
+      const tEnd = Math.min(xMax, h / 1.006);
+      const wEnd = Math.max(yMin, ((h - 1.006 * tEnd) / (2501 + 1.86 * tEnd)) * 1000);
+      if (tSat >= xMin && tSat <= xMax && wSat <= yMax + 2) {
+        const x1 = xOf(tSat).toFixed(1);
+        const y1 = yOf(Math.min(wSat, yMax)).toFixed(1);
+        const x2 = xOf(tEnd).toFixed(1);
+        const y2 = yOf(wEnd).toFixed(1);
+        hLines += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#cbd5e1" stroke-width="0.8" stroke-dasharray="3,3"/>`;
+        if (wSat <= yMax - 0.5 && h >= 30 && h <= 80) {
+          hLines += `<text x="${(xOf(tSat) - 6).toFixed(1)}" y="${(yOf(wSat) - 6).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="#64748b">${h}</text>`;
+        }
+      }
+    }
+
+    // Constant RH curves (10%..100%)
+    const rhLevels = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    const rhCurves = rhLevels
+      .map((rh) => {
+        let d = "";
+        let started = false;
+        let lastT = xMin, lastW = 0;
+        for (let t = xMin; t <= xMax; t += 0.5) {
+          const wg = P.WFromDbRh(t, rh, p) * 1000;
+          if (wg > yMax) break;
+          d += !started ? `M ${xOf(t).toFixed(1)} ${yOf(wg).toFixed(1)}` : ` L ${xOf(t).toFixed(1)} ${yOf(wg).toFixed(1)}`;
+          started = true;
+          lastT = t;
+          lastW = wg;
+        }
+        const bold = rh === 100;
+        let lbl = "";
+        if ([20, 40, 60, 80, 100].includes(rh)) {
+          lbl = `<text x="${xOf(lastT).toFixed(1)}" y="${(yOf(lastW) - 5).toFixed(1)}" text-anchor="${rh === 100 ? "middle" : "end"}" font-size="8.5" font-weight="${bold ? "800" : "600"}" fill="${bold ? "#0b5cad" : "#64748b"}">${rh}%</text>`;
+        }
+        return `<path d="${d}" fill="none" stroke="${bold ? "#0b5cad" : "#b8c7d9"}" stroke-width="${bold ? 2 : 0.9}" opacity="${bold ? 0.9 : 0.85}"/>${lbl}`;
+      })
+      .join("");
+
+    // Helper for point coordinate
+    const pt = (st) => ({
+      x: xOf(Math.min(Math.max(st.db, xMin), xMax)),
+      y: yOf(Math.min(Math.max(st.W * 1000, yMin), yMax))
+    });
+
+    const pOA = pt(pts.oa);
+    const pERW = pt(pts.oaAfterErw);
+    const pRA = pt(pts.ra);
+    const pMA = pt(pts.ma);
+    const pCA = pt(pts.offCoil);
+    const pSA = pt(pts.sa);
+
+    // Process paths
+    let lines = "";
+    if (flags.hasErw) {
+      lines += `<line x1="${pOA.x.toFixed(1)}" y1="${pOA.y.toFixed(1)}" x2="${pERW.x.toFixed(1)}" y2="${pERW.y.toFixed(1)}" stroke="#d97706" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#pc-arr-erw)"/>`;
+    }
+    if (flags.hasMixing) {
+      const start = flags.hasErw ? pERW : pOA;
+      lines += `<line x1="${start.x.toFixed(1)}" y1="${start.y.toFixed(1)}" x2="${pRA.x.toFixed(1)}" y2="${pRA.y.toFixed(1)}" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5,4" opacity="0.85"/>`;
+      lines += `<line x1="${pRA.x.toFixed(1)}" y1="${pRA.y.toFixed(1)}" x2="${pMA.x.toFixed(1)}" y2="${pMA.y.toFixed(1)}" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4,3"/>`;
+    }
+    if (flags.hasCoil) {
+      const cStart = flags.hasMixing ? pMA : (flags.hasErw ? pERW : pOA);
+      lines += `<line x1="${cStart.x.toFixed(1)}" y1="${cStart.y.toFixed(1)}" x2="${pCA.x.toFixed(1)}" y2="${pCA.y.toFixed(1)}" stroke="#0b5cad" stroke-width="2.6" marker-end="url(#pc-arr-cool)"/>`;
+    }
+    // Fan heat segment (sensible horizontal right)
+    lines += `<line x1="${pCA.x.toFixed(1)}" y1="${pCA.y.toFixed(1)}" x2="${pSA.x.toFixed(1)}" y2="${pSA.y.toFixed(1)}" stroke="#ea580c" stroke-width="2.2"/>`;
+
+    // Helper for clean pill label box
+    const pill = (pObj, text, bg, fg, stroke, dx = 0, dy = -16) => {
+      const lx = Math.max(padL + 18, Math.min(Wpx - padR - 18, pObj.x + dx));
+      const ly = Math.max(padT + 14, Math.min(Hpx - padB - 14, pObj.y + dy));
+      const w = Math.max(30, text.length * 6.8 + 12);
+      return `
+        <g>
+          <rect x="${(lx - w / 2).toFixed(1)}" y="${(ly - 10).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="5" fill="${bg}" stroke="${stroke}" stroke-width="1.2"/>
+          <text x="${lx.toFixed(1)}" y="${(ly + 2.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${fg}">${text}</text>
+        </g>`;
+    };
+
+    let dots = "";
+    // OA
+    dots += `<circle cx="${pOA.x.toFixed(1)}" cy="${pOA.y.toFixed(1)}" r="4.5" fill="#c2410c" stroke="#fff" stroke-width="1.5"/>`;
+    dots += pill(pOA, "OA", "#fff2eb", "#c2410c", "#fb923c", -4, -18);
+    // ERW out
+    if (flags.hasErw) {
+      dots += `<circle cx="${pERW.x.toFixed(1)}" cy="${pERW.y.toFixed(1)}" r="4" fill="#d97706" stroke="#fff" stroke-width="1.4"/>`;
+      dots += pill(pERW, "ERW", "#fef3c7", "#b45309", "#f59e0b", 0, -18);
+    }
+    // RA & MA
+    if (flags.hasMixing) {
+      dots += `<circle cx="${pRA.x.toFixed(1)}" cy="${pRA.y.toFixed(1)}" r="4" fill="#7c3aed" stroke="#fff" stroke-width="1.4"/>`;
+      dots += pill(pRA, "RA", "#f3e8ff", "#6d28d9", "#c084fc", 0, 19);
+      dots += `<circle cx="${pMA.x.toFixed(1)}" cy="${pMA.y.toFixed(1)}" r="4.2" fill="#4338ca" stroke="#fff" stroke-width="1.4"/>`;
+      dots += pill(pMA, "MA", "#eef2ff", "#3730a3", "#818cf8", 4, -17);
+    }
+    // CA (off coil)
+    if (flags.hasCoil) {
+      dots += `<circle cx="${pCA.x.toFixed(1)}" cy="${pCA.y.toFixed(1)}" r="4.5" fill="#0284c7" stroke="#fff" stroke-width="1.5"/>`;
+      dots += pill(pCA, "CA", "#e0f2fe", "#0369a1", "#38bdf8", -10, -18);
+    }
+    // SA (final supply, highlighted ring)
+    dots += `<circle cx="${pSA.x.toFixed(1)}" cy="${pSA.y.toFixed(1)}" r="7" fill="none" stroke="#0b5cad" stroke-width="1.5" opacity="0.45"/>`;
+    dots += `<circle cx="${pSA.x.toFixed(1)}" cy="${pSA.y.toFixed(1)}" r="4.5" fill="#0b5cad" stroke="#fff" stroke-width="1.5"/>`;
+    dots += pill(pSA, "SA", "#0b5cad", "#ffffff", "#0b5cad", 8, 21);
+
+    const saSub = `${U.fmt(pts.sa.db, "temp", sys)} ${tU} · ${U.fmtNum(pts.sa.rh, 1)}% RH · ${U.fmt(pts.sa.W, "humRatio", sys, 2)} ${wU} · ${U.fmt(pts.sa.h, "enthalpy", sys, 1)} ${hU}`;
+
+    return `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${vi ? "Đồ thị nhiệt ẩm · Psychrometric Chart" : "Psychrometric Process Chart"}</h2>
+            <span class="card-subtitle"><strong>SA:</strong> ${saSub}</span>
+          </div>
+          <span class="card-subtitle">--- h (kJ/kg) · p = ${p.toFixed(2)} kPa</span>
+        </div>
+        <div class="diagram-wrap" style="padding:10px 12px 2px 12px; background:#ffffff;">
+          <svg viewBox="0 0 ${Wpx} ${Hpx}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AHU Psychrometric Process Chart">
+            <defs>
+              <marker id="pc-arr-cool" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#0b5cad"/></marker>
+              <marker id="pc-arr-erw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
+            </defs>
+            <rect x="${padL}" y="${padT}" width="${Wpx - padL - padR}" height="${Hpx - padT - padB}" fill="#fafcff" stroke="#cbd5e1" stroke-width="1"/>
+            ${grid}
+            ${hLines}
+            ${rhCurves}
+            ${lines}
+            ${dots}
+            <text x="${(padL + Wpx - padR) / 2}" y="${Hpx - 8}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">
+              ${vi ? "Nhiệt độ bầu khô DB" : "Dry-Bulb Temperature"} (${tU})
+            </text>
+            <text x="${Wpx - 10}" y="${padT - 8}" text-anchor="end" font-size="9.5" font-weight="700" fill="#475569">W (g/kg)</text>
+          </svg>
+        </div>
+        <div class="psychro-legend">
+          ${flags.hasErw ? `<span class="legend-item"><span class="legend-line dashed" style="border-color:#d97706;"></span>${vi ? "Thu hồi nhiệt ERW" : "ERW Recovery"}</span>` : ""}
+          ${flags.hasMixing ? `<span class="legend-item"><span class="legend-line dashed" style="border-color:#7c3aed;"></span>${vi ? "Hòa trộn OA + RA" : "Mixing OA + RA"}</span>` : ""}
+          ${flags.hasCoil ? `<span class="legend-item"><span class="legend-line" style="border-color:#0b5cad;"></span>${vi ? "Làm lạnh AHU" : "Cooling Coil"}</span>` : ""}
+          <span class="legend-item"><span class="legend-line" style="border-color:#ea580c;"></span>${vi ? "Nhiệt quạt cấp" : "Fan Heat"}</span>
+          <span style="margin-left:auto; font-size:0.72rem; color:var(--text-muted);">${vi ? "W theo kg khí khô" : "W per kg dry air"}</span>
+        </div>
+      </div>
+    `;
   },
 
   compute(s, sys, lang) {
@@ -59,40 +251,34 @@ window.Calculators.system = {
     const oa = P.state(s.oaDb, s.oaWb, "wb", p);
     const ra = P.state(s.raDb, s.raRh, "rh", p);
 
-    // If no mixing box, this is a 100% Outdoor Air AHU (FAHU / DOAS)
     const oaFlow = hasMixing ? Math.min(Math.max(s.oaFlow, 0), s.supplyFlow) : s.supplyFlow;
     const raFlow = hasMixing ? Math.max(0, s.supplyFlow - oaFlow) : 0;
 
-    // 1. Optional ERW on OA branch (only when both EA and ERW are enabled)
+    // 1. Optional ERW
     const mO = oaFlow / 1000 / oa.v;
     const mRTotal = raFlow / 1000 / ra.v;
     let oaAfterErw = oa;
     let erwSavedKw = 0;
-
     if (hasErw && oaFlow > 0) {
       const epsS = Math.min(Math.max(s.erwEffS, 0), 100) / 100;
       const epsL = Math.min(Math.max(s.erwEffL, 0), 100) / 100;
-      const tErw = oa.db - epsS * (oa.db - ra.db);
-      const wErw = oa.W - epsL * (oa.W - ra.W);
-      oaAfterErw = P.stateFromDbW(tErw, wErw, p);
+      oaAfterErw = P.stateFromDbW(
+        oa.db - epsS * (oa.db - ra.db),
+        oa.W - epsL * (oa.W - ra.W),
+        p
+      );
       erwSavedKw = mO * (oa.h - oaAfterErw.h);
     }
 
-    // 2. Mixing Box (or 100% OA pass-through)
+    // 2. Mixing
     const mT = Math.max(mO + mRTotal, 1e-6);
     const ma = hasMixing
       ? P.stateFromHW((mO * oaAfterErw.h + mRTotal * ra.h) / mT, (mO * oaAfterErw.W + mRTotal * ra.W) / mT, p, true)
       : oaAfterErw;
 
-    // 3. Optional Cooling Coil
+    // 3. Cooling Coil
     let offCoil = ma;
-    let condKgS = 0;
-    let qCoil = 0;
-    let qSens = 0;
-    let qLat = 0;
-    let shr = 1;
-    let chwLs = 0;
-
+    let condKgS = 0, qCoil = 0, qSens = 0, qLat = 0, shr = 1, chwLs = 0;
     if (hasCoil) {
       offCoil = P.state(s.offCoilDb, s.offCoilRh, "rh", p);
       condKgS = Math.max(0, mT * (ma.W - offCoil.W));
@@ -103,7 +289,7 @@ window.Calculators.system = {
       chwLs = s.chwDeltaT > 0 ? Math.abs(qCoil) / (4.186 * s.chwDeltaT) : 0;
     }
 
-    // 4. Supply Fan Power & Draw-through Fan Heat
+    // 4. Supply Fan Heat
     const fanEff = Math.min(Math.max(s.fanEff, 10), 95) / 100;
     const fanPowerKw = (s.supplyFlow / 1000) * s.fanDp / (1000 * fanEff);
     const sfp = s.supplyFlow > 0 ? (fanPowerKw * 1000) / s.supplyFlow : 0;
@@ -115,361 +301,52 @@ window.Calculators.system = {
     const fU = U.getUnit("flow", sys);
     const condU = U.getUnit("condensate", sys);
     const chwU = U.getUnit("waterFlow", sys);
-    const wU = U.getUnit("humRatio", sys);
-    const hU = U.getUnit("enthalpy", sys);
     const condLh = condKgS * 3600;
     const oaPct = s.supplyFlow > 0 ? Math.round((oaFlow / s.supplyFlow) * 100) : 100;
     const raPct = 100 - oaPct;
 
-    // KPI Cards
+    // Clean reference-style KPI strip
     const kpis = [
       {
-        label: hasCoil
-          ? (vi ? "Tổng tải Cooling Coil" : "Total cooling coil load")
-          : (vi ? "Trạng thái Cooling Coil" : "Cooling coil"),
+        label: hasCoil ? (vi ? "Tổng tải lạnh" : "Total cooling load") : (vi ? "Làm lạnh" : "Cooling"),
         value: hasCoil ? `${U.fmt(qCoil, "power", sys)} ${pwU}` : (vi ? "Không lắp" : "None"),
-        sub: hasCoil
-          ? `${U.fmtNum(qCoil / 3.5168525, 2)} TR · SHR ${U.fmtNum(shr, 2)}`
-          : (vi ? "AHU thông gió / lọc khí" : "Ventilation only"),
+        sub: hasCoil ? `${U.fmtNum(qCoil / 3.5168525, 2)} TR · SHR ${U.fmtNum(shr, 2)}` : (vi ? "Thông gió" : "Ventilation"),
+        accent: "accent-blue",
         highlight: true
       },
       {
-        label: vi ? "Năng lượng thu hồi ERW" : "ERW energy saved",
-        value: hasErw ? `${U.fmt(erwSavedKw, "power", sys)} ${pwU}` : (vi ? "Không lắp" : "None"),
-        sub: hasErw
-          ? `${vi ? "Giảm" : "Saved"} ${U.fmtNum(erwSavedKw / 3.5168525, 2)} TR`
-          : hasExhaust
-            ? (vi ? "Có gió thải EA (không ERW)" : "EA present (no ERW)")
-            : (vi ? "Không gió thải / ERW" : "No EA / ERW")
-      },
-      {
-        label: vi ? "Công suất quạt cấp & SFP" : "Supply fan power & SFP",
-        value: `${U.fmt(fanPowerKw, "power", sys)} ${pwU}`,
-        sub: `SFP = ${U.fmt(sfp, "sfp", sys)} ${U.getUnit("sfp", sys)} (ΔT +${U.fmt(dTFan, "deltaT", sys)} ${U.getUnit("deltaT", sys)})`
-      },
-      {
-        label: vi ? "Gió cấp vào phòng (SA)" : "Final supply air (SA)",
+        label: vi ? "Gió cấp SA" : "Supply air (SA)",
         value: `${U.fmt(sa.db, "temp", sys)} ${tU}`,
-        sub: hasCoil
-          ? `RH ${U.fmtNum(sa.rh, 1)}% · CHW ${U.fmt(chwLs, "waterFlow", sys)} ${chwU}`
-          : `RH ${U.fmtNum(sa.rh, 1)}% · ${U.fmt(s.supplyFlow, "flow", sys)} ${fU}`
+        sub: `RH ${U.fmtNum(sa.rh, 1)}% · ${U.fmt(s.supplyFlow, "flow", sys)} ${fU}`,
+        accent: "accent-teal"
+      },
+      {
+        label: vi ? "Nước ngưng" : "Condensate",
+        value: hasCoil ? `${U.fmt(condLh, "condensate", sys)} ${condU}` : "0.0",
+        sub: hasCoil ? `CHW ${U.fmt(chwLs, "waterFlow", sys)} ${chwU}` : (vi ? "Không có coil" : "No coil"),
+        accent: "accent-slate"
+      },
+      {
+        label: hasErw ? (vi ? "Thu hồi ERW" : "ERW Saved") : (vi ? "Quạt cấp & SFP" : "Supply Fan & SFP"),
+        value: hasErw ? `${U.fmt(erwSavedKw, "power", sys)} ${pwU}` : `${U.fmt(fanPowerKw, "power", sys)} ${pwU}`,
+        sub: hasErw
+          ? `${vi ? "Quạt" : "Fan"}: ${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}`
+          : `SFP ${U.fmt(sfp, "sfp", sys)} ${U.getUnit("sfp", sys)}`
       }
     ];
 
-    // Working Steps
-    const working = [];
-    if (hasErw) {
-      working.push({
-        label: "1. ERW",
-        expr: `OA ${oa.db.toFixed(1)}°C → ${oaAfterErw.db.toFixed(2)}°C, W ${(oaAfterErw.W * 1000).toFixed(2)} g/kg, Q_saved = ${erwSavedKw.toFixed(2)} kW`
-      });
-    }
-    if (hasMixing) {
-      working.push({
-        label: vi ? "Buồng trộn (MA)" : "Mixing box",
-        expr: `OA ${oaPct}% + RA ${raPct}% → t_m = ${ma.db.toFixed(2)} °C, W_m = ${(ma.W * 1000).toFixed(2)} g/kg, h_m = ${ma.h.toFixed(2)} kJ/kg`
-      });
-    } else {
-      working.push({
-        label: vi ? "100% gió tươi (FAHU)" : "100% Outdoor Air",
-        expr: `OA = SA = ${U.fmt(s.supplyFlow, "flow", sys)} ${fU} (${vi ? "không có buồng trộn RA" : "no RA mixing"})`
-      });
-    }
-    if (hasCoil) {
-      working.push({
-        label: "Cooling Coil",
-        expr: `Q_total = ${qCoil.toFixed(2)} kW (Q_s = ${qSens.toFixed(2)}, Q_L = ${qLat.toFixed(2)} kW);  CHW = ${chwLs.toFixed(2)} L/s;  ${vi ? "Nước ngưng" : "Cond."} = ${condLh.toFixed(1)} L/h`
-      });
-    }
-    working.push({
-      label: vi ? "Quạt cấp (Draw-through)" : "Supply fan heat",
-      expr: `P_fan = ${(s.supplyFlow / 1000).toFixed(2)} × ${s.fanDp} / (1000 × ${fanEff.toFixed(2)}) = ${fanPowerKw.toFixed(2)} kW;  ΔT_fan = +${dTFan.toFixed(2)} K → t_SA = ${sa.db.toFixed(2)} °C`
-    });
-
-    // Dynamic States Table
-    const stCols = ["OA"];
-    const stList = [oa];
-    if (hasErw) { stCols.push("After ERW"); stList.push(oaAfterErw); }
-    if (hasMixing) { stCols.push("RA", "MA (Mixed)"); stList.push(ra, ma); }
-    if (hasCoil) { stCols.push("Off Coil"); stList.push(offCoil); }
-    stCols.push("SA (Final)");
-    stList.push(sa);
+    // Live Psychrometric Chart HTML (placed cleanly above schematic!)
+    const extraChartHtml = this.buildProcessChart(
+      { oa, oaAfterErw, ra, ma, offCoil, sa },
+      { hasErw, hasMixing, hasCoil },
+      sys,
+      lang,
+      p
+    );
 
     // =========================================================================
-    // Dynamic Modular Cutaway SVG Builder
+    // Clean Architectural Schematic ("Sơ đồ nguyên lý") with Room & RA Loop
     // =========================================================================
-    const leftPad = 114; // OA rain hood & duct occupies x: 14..114
-    const rightDuctW = 132; // flexible collar + SA duct + label
-    const casingTop = 136;
-    const casingH = 184;
-    const innerTop = casingTop + 12; // 148
-    const innerH = casingH - 24;     // 160
-    const airMidY = 230;
-
-    // Build ordered section list
-    const sections = [];
-    if (hasExhaust) {
-      sections.push({ type: hasErw ? "erw" : "exhaust", w: hasErw ? 148 : 96 });
-    }
-    if (hasMixing) {
-      sections.push({ type: "mixing", w: 142 });
-    }
-    if (hasFilterG4 || hasFilterF7) {
-      sections.push({ type: "filters", w: hasFilterG4 && hasFilterF7 ? 116 : 68 });
-    }
-    if (hasCoil) {
-      sections.push({ type: "coil", w: 152 });
-    }
-    sections.push({ type: "fan", w: 150 });
-
-    let curX = leftPad + 12; // start inside left double-skin wall
-    const placed = sections.map((sec) => {
-      const pSec = { ...sec, x: curX };
-      curX += sec.w;
-      return pSec;
-    });
-    const casingRight = curX + 12;
-    const casingW = casingRight - leftPad;
-    const svgW = casingRight + rightDuctW;
-    const svgH = 438;
-
-    // Build internal SVG fragments & joint dividers
-    let jointsSvg = "";
-    let internalsSvg = "";
-    let topDuctsSvg = "";
-    let drainSvg = "";
-    let arrowSvg = "";
-
-    placed.forEach((sec, idx) => {
-      const cx = sec.x + sec.w / 2;
-      if (idx > 0) {
-        jointsSvg += `<line x1="${sec.x}" y1="${innerTop}" x2="${sec.x}" y2="${innerTop + innerH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,3"/>`;
-      }
-
-      if (sec.type === "erw") {
-        // Upper EA exhaust duct
-        const dx = cx - 38;
-        topDuctsSvg += `
-          <rect x="${dx}" y="70" width="76" height="66" fill="#f5f5f4" stroke="#78716c" stroke-width="1.4"/>
-          <line x1="${dx - 10}" y1="70" x2="${dx + 86}" y2="70" stroke="#57534e" stroke-width="2"/>
-          <g stroke="#57534e" stroke-width="2">
-            <line x1="${dx + 10}" y1="88" x2="${dx + 66}" y2="96"/>
-            <line x1="${dx + 10}" y1="100" x2="${dx + 66}" y2="108"/>
-          </g>
-          <text x="${cx}" y="60" text-anchor="middle" font-size="10" font-weight="800" fill="#57534e">EA ${vi ? "THẢI" : "EXHAUST"}</text>
-        `;
-        internalsSvg += `
-          <text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569" letter-spacing="0.04em">ERW / ${vi ? "THU HỒI" : "RECOVERY"}</text>
-          <!-- Horizontal deck split OA / EA -->
-          <rect x="${sec.x}" y="200" width="${sec.w}" height="4" fill="#64748b"/>
-          <!-- Active Rotary Wheel -->
-          <rect x="${cx - 19}" y="164" width="38" height="128" rx="4" fill="url(#ahu-rotor)" stroke="#0f172a" stroke-width="1.5"/>
-          <g stroke="#334155" stroke-width="0.9">
-            <line x1="${cx - 12}" y1="164" x2="${cx - 12}" y2="292"/>
-            <line x1="${cx - 6}" y1="164" x2="${cx - 6}" y2="292"/>
-            <line x1="${cx}" y1="164" x2="${cx}" y2="292"/>
-            <line x1="${cx + 6}" y1="164" x2="${cx + 6}" y2="292"/>
-            <line x1="${cx + 12}" y1="164" x2="${cx + 12}" y2="292"/>
-          </g>
-          <circle cx="${cx}" cy="202" r="5" fill="#0b5cad" stroke="#fff" stroke-width="1.2"/>
-          <path d="M ${cx - 14} 238 C ${cx - 14} 248 ${cx + 14} 248 ${cx + 14} 238" fill="none" stroke="#0b5cad" stroke-width="1.6" stroke-dasharray="3,2"/>
-          <rect x="${cx + 22}" y="192" width="16" height="16" rx="2" fill="#334155"/>
-          <line x1="${cx}" y1="202" x2="${cx + 22}" y2="200" stroke="#1e293b" stroke-width="1.4"/>
-          <rect x="${cx - 52}" y="276" width="104" height="20" rx="10" fill="#0369a1"/>
-          <text x="${cx}" y="289" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">
-            -${U.fmt(erwSavedKw, "power", sys, 1)} ${pwU} (${s.erwEffS}%)
-          </text>
-          <path d="M ${sec.x + sec.w - 18} 178 L ${cx} 178 L ${cx} 118" fill="none" stroke="#78716c" stroke-width="2" marker-end="url(#ahu-arr-ea)"/>
-        `;
-        arrowSvg += `<path d="M ${cx + 22} ${airMidY} L ${sec.x + sec.w + 18} ${airMidY}" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#ahu-arr-erw)"/>`;
-      } else if (sec.type === "exhaust") {
-        // Standalone EA exhaust / relief duct without ERW
-        const dx = cx - 34;
-        topDuctsSvg += `
-          <rect x="${dx}" y="70" width="68" height="66" fill="#f5f5f4" stroke="#78716c" stroke-width="1.4"/>
-          <line x1="${dx - 10}" y1="70" x2="${dx + 78}" y2="70" stroke="#57534e" stroke-width="2"/>
-          <g stroke="#57534e" stroke-width="2">
-            <line x1="${dx + 10}" y1="88" x2="${dx + 58}" y2="96"/>
-            <line x1="${dx + 10}" y1="100" x2="${dx + 58}" y2="108"/>
-          </g>
-          <text x="${cx}" y="60" text-anchor="middle" font-size="10" font-weight="800" fill="#57534e">EA ${vi ? "THẢI" : "EXHAUST"}</text>
-        `;
-        internalsSvg += `
-          <text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569">${vi ? "THẢI GIÓ EA" : "EXHAUST"}</text>
-          <path d="M ${cx} 195 L ${cx} 118" fill="none" stroke="#78716c" stroke-width="2.2" marker-end="url(#ahu-arr-ea)"/>
-          <rect x="${sec.x + 12}" y="200" width="${sec.w - 24}" height="4" fill="#94a3b8"/>
-        `;
-        arrowSvg += `<path d="M ${sec.x + 10} ${airMidY} L ${sec.x + sec.w + 18} ${airMidY}" fill="none" stroke="#c2410c" stroke-width="2.4" marker-end="url(#ahu-arr-oa)"/>`;
-      } else if (sec.type === "mixing") {
-        const dx = cx - 55;
-        topDuctsSvg += `
-          <rect x="${dx}" y="70" width="110" height="66" fill="#ecfdf9" stroke="#14b8a6" stroke-width="1.4"/>
-          <line x1="${dx - 10}" y1="70" x2="${dx + 120}" y2="70" stroke="#0f766e" stroke-width="2"/>
-          <g stroke="#0f766e" stroke-width="2">
-            <line x1="${dx + 14}" y1="90" x2="${dx + 96}" y2="98"/>
-            <line x1="${dx + 14}" y1="102" x2="${dx + 96}" y2="110"/>
-            <line x1="${dx + 14}" y1="114" x2="${dx + 96}" y2="122"/>
-          </g>
-          <rect x="${dx + 100}" y="96" width="14" height="16" rx="2" fill="#0f766e"/>
-          <rect x="${dx - 2}" y="32" width="114" height="32" rx="5" fill="#ecfdf9" stroke="#14b8a6" stroke-width="1.2"/>
-          <text x="${cx}" y="46" text-anchor="middle" font-size="9.5" font-weight="800" fill="#0f766e">RA ${U.fmt(ra.db, "temp", sys)} ${tU} · ${U.fmtNum(ra.rh, 0)}%</text>
-          <text x="${cx}" y="58" text-anchor="middle" font-size="8.5" font-weight="600" fill="#115e59">${U.fmt(raFlow, "flow", sys)} ${fU} (${raPct}%)</text>
-        `;
-        internalsSvg += `
-          <text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569" letter-spacing="0.04em">${vi ? "BUỒNG TRỘN" : "MIXING BOX"}</text>
-          <path d="M ${cx} 76 L ${cx} 192" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#ahu-arr-ra)"/>
-          <circle cx="${cx}" cy="${airMidY}" r="19" fill="#eef2ff" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="5,3"/>
-          <text x="${cx}" y="${airMidY + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#3730a3">MIX</text>
-          <text x="${cx}" y="270" text-anchor="middle" font-size="9" font-weight="700" fill="#4338ca">OA ${oaPct}% / RA ${raPct}%</text>
-        `;
-        arrowSvg += `<path d="M ${cx + 22} ${airMidY} L ${sec.x + sec.w + 14} ${airMidY}" fill="none" stroke="#4f46e5" stroke-width="2.4" marker-end="url(#ahu-arr-ma)"/>`;
-      } else if (sec.type === "filters") {
-        let lbl = hasFilterG4 && hasFilterF7 ? (vi ? "LỌC G4 + F7" : "FILTERS G4/F7") : hasFilterG4 ? (vi ? "LỌC G4" : "FILTER G4") : (vi ? "LỌC TÚI F7" : "BAG F7/F9");
-        internalsSvg += `<text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569" letter-spacing="0.04em">${lbl}</text>`;
-        let fx = sec.x + 16;
-        if (hasFilterG4) {
-          internalsSvg += `
-            <rect x="${fx}" y="170" width="16" height="120" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/>
-            <polyline points="${fx + 2},176 ${fx + 14},184 ${fx + 2},192 ${fx + 14},200 ${fx + 2},208 ${fx + 14},216 ${fx + 2},224 ${fx + 14},232 ${fx + 2},240 ${fx + 14},248 ${fx + 2},256 ${fx + 14},264 ${fx + 2},272 ${fx + 14},280 ${fx + 2},286" fill="none" stroke="#334155" stroke-width="1.3"/>
-            <text x="${fx + 8}" y="302" text-anchor="middle" font-size="8" font-weight="700" fill="#475569">G4</text>
-          `;
-          fx += 34;
-        }
-        if (hasFilterF7) {
-          internalsSvg += `
-            <circle cx="${fx - 6}" cy="178" r="7" fill="#fff" stroke="#334155" stroke-width="1.2"/>
-            <line x1="${fx - 6}" y1="178" x2="${fx - 3}" y2="174" stroke="#dc2626" stroke-width="1.3"/>
-            <rect x="${fx}" y="170" width="8" height="120" fill="#475569"/>
-            <g fill="#f1f5f9" stroke="#334155" stroke-width="1.2">
-              <path d="M ${fx + 8} 174 L ${fx + 44} 180 L ${fx + 44} 190 L ${fx + 8} 196 Z"/>
-              <path d="M ${fx + 8} 198 L ${fx + 44} 204 L ${fx + 44} 214 L ${fx + 8} 220 Z"/>
-              <path d="M ${fx + 8} 222 L ${fx + 44} 228 L ${fx + 44} 238 L ${fx + 8} 244 Z"/>
-              <path d="M ${fx + 8} 246 L ${fx + 44} 252 L ${fx + 44} 262 L ${fx + 8} 268 Z"/>
-              <path d="M ${fx + 8} 270 L ${fx + 44} 276 L ${fx + 44} 284 L ${fx + 8} 288 Z"/>
-            </g>
-            <text x="${fx + 26}" y="302" text-anchor="middle" font-size="8" font-weight="700" fill="#475569">F7/F9</text>
-          `;
-        }
-        arrowSvg += `<path d="M ${sec.x + sec.w - 6} ${airMidY} L ${sec.x + sec.w + 20} ${airMidY}" fill="none" stroke="#4f46e5" stroke-width="2.2" marker-end="url(#ahu-arr-ma)"/>`;
-      } else if (sec.type === "coil") {
-        const bx = cx - 38;
-        internalsSvg += `
-          <text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569" letter-spacing="0.04em">COOLING COIL</text>
-          <rect x="${bx}" y="170" width="68" height="114" rx="2" fill="url(#ahu-coil-fin)" stroke="#1e40af" stroke-width="1.6"/>
-          <g stroke="#60a5fa" stroke-width="0.9">
-            <line x1="${bx + 10}" y1="170" x2="${bx + 10}" y2="284"/>
-            <line x1="${bx + 20}" y1="170" x2="${bx + 20}" y2="284"/>
-            <line x1="${bx + 30}" y1="170" x2="${bx + 30}" y2="284"/>
-            <line x1="${bx + 40}" y1="170" x2="${bx + 40}" y2="284"/>
-            <line x1="${bx + 50}" y1="170" x2="${bx + 50}" y2="284"/>
-            <line x1="${bx + 60}" y1="170" x2="${bx + 60}" y2="284"/>
-          </g>
-          <g stroke="#b45309" stroke-width="2" fill="none">
-            <circle cx="${bx + 14}" cy="184" r="3" fill="#fff"/>
-            <circle cx="${bx + 34}" cy="184" r="3" fill="#fff"/>
-            <circle cx="${bx + 54}" cy="184" r="3" fill="#fff"/>
-            <circle cx="${bx + 14}" cy="208" r="3" fill="#fff"/>
-            <circle cx="${bx + 34}" cy="208" r="3" fill="#fff"/>
-            <circle cx="${bx + 54}" cy="208" r="3" fill="#fff"/>
-            <circle cx="${bx + 14}" cy="232" r="3" fill="#fff"/>
-            <circle cx="${bx + 34}" cy="232" r="3" fill="#fff"/>
-            <circle cx="${bx + 54}" cy="232" r="3" fill="#fff"/>
-            <circle cx="${bx + 14}" cy="256" r="3" fill="#fff"/>
-            <circle cx="${bx + 34}" cy="256" r="3" fill="#fff"/>
-            <circle cx="${bx + 54}" cy="256" r="3" fill="#fff"/>
-          </g>
-          <!-- Droplet eliminator -->
-          <g stroke="#475569" stroke-width="1.5" fill="none">
-            <path d="M ${bx + 76} 174 L ${bx + 81} 188 L ${bx + 76} 202 L ${bx + 81} 216 L ${bx + 76} 230 L ${bx + 81} 244 L ${bx + 76} 258 L ${bx + 81} 272 L ${bx + 76} 282"/>
-            <path d="M ${bx + 84} 174 L ${bx + 89} 188 L ${bx + 84} 202 L ${bx + 89} 216 L ${bx + 84} 230 L ${bx + 89} 244 L ${bx + 84} 258 L ${bx + 89} 272 L ${bx + 84} 282"/>
-          </g>
-          <!-- Condensate drain pan -->
-          <polygon points="${bx - 8},286 ${bx + 94},286 ${bx + 88},300 ${bx - 2},300" fill="#dbeafe" stroke="#1e40af" stroke-width="1.4"/>
-        `;
-        // Top piping & capacity pill cleanly ABOVE the casing top border
-        topDuctsSvg += `
-          <path d="M ${bx + 18} 170 L ${bx + 18} 68 L ${bx - 24} 68" fill="none" stroke="#1d4ed8" stroke-width="3" marker-end="url(#ahu-arr-chws)"/>
-          <path d="M ${bx + 50} 170 L ${bx + 50} 86 L ${bx + 100} 86" fill="none" stroke="#dc2626" stroke-width="3" marker-end="url(#ahu-arr-chwr)"/>
-          <polygon points="${bx + 68},80 ${bx + 78},86 ${bx + 68},92" fill="#dc2626"/>
-          <polygon points="${bx + 88},80 ${bx + 78},86 ${bx + 88},92" fill="#dc2626"/>
-          <line x1="${bx + 78}" y1="86" x2="${bx + 78}" y2="70" stroke="#1e293b" stroke-width="1.4"/>
-          <rect x="${bx + 71}" y="60" width="14" height="10" rx="2" fill="#334155"/>
-          <text x="${bx - 28}" y="72" text-anchor="end" font-size="9.5" font-weight="800" fill="#1d4ed8">CHWS</text>
-          <text x="${bx + 106}" y="90" font-size="9.5" font-weight="800" fill="#dc2626">CHWR (${U.fmt(chwLs, "waterFlow", sys)} ${chwU})</text>
-          <rect x="${cx - 56}" y="106" width="112" height="22" rx="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.5"/>
-          <text x="${cx}" y="120" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">
-            ${U.fmt(qCoil, "power", sys, 1)} ${pwU} · SHR ${U.fmtNum(shr, 2)}
-          </text>
-        `;
-        drainSvg = `
-          <path d="M ${cx} 300 L ${cx} 354 C ${cx} 366 ${cx + 18} 366 ${cx + 18} 354 L ${cx + 18} 348 L ${cx + 46} 348" fill="none" stroke="#0284c7" stroke-width="2.4"/>
-          <text x="${cx + 52}" y="352" font-size="9.5" font-weight="700" fill="#0369a1">
-            ${vi ? "Nước ngưng" : "Drain"}: ${U.fmt(condLh, "condensate", sys)} ${condU}
-          </text>
-        `;
-        arrowSvg += `<path d="M ${bx + 96} ${airMidY} L ${sec.x + sec.w + 18} ${airMidY}" fill="none" stroke="#0284c7" stroke-width="2.5" marker-end="url(#ahu-arr-sa)"/>`;
-      } else if (sec.type === "fan") {
-        internalsSvg += `
-          <text x="${cx}" y="${innerTop + 13}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569" letter-spacing="0.04em">${vi ? "QUẠT CẤP EC" : "EC PLUG FAN"}</text>
-          <rect x="${sec.x + 18}" y="166" width="5" height="106" fill="#475569"/>
-          <path d="M ${sec.x + 23} 200 L ${sec.x + 35} 208 L ${sec.x + 35} 248 L ${sec.x + 23} 256 Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
-          <ellipse cx="${sec.x + 51}" cy="228" rx="18" ry="33" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
-          <g stroke="#92400e" stroke-width="1.5">
-            <line x1="${sec.x + 37}" y1="205" x2="${sec.x + 65}" y2="213"/>
-            <line x1="${sec.x + 34}" y1="217" x2="${sec.x + 68}" y2="222"/>
-            <line x1="${sec.x + 33}" y1="228" x2="${sec.x + 69}" y2="228"/>
-            <line x1="${sec.x + 34}" y1="239" x2="${sec.x + 68}" y2="234"/>
-            <line x1="${sec.x + 37}" y1="251" x2="${sec.x + 65}" y2="243"/>
-          </g>
-          <rect x="${sec.x + 67}" y="223" width="16" height="10" fill="#64748b"/>
-          <rect x="${sec.x + 83}" y="206" width="44" height="44" rx="5" fill="url(#ahu-motor)" stroke="#0f172a" stroke-width="1.5"/>
-          <g stroke="#64748b" stroke-width="1">
-            <line x1="${sec.x + 88}" y1="214" x2="${sec.x + 122}" y2="214"/>
-            <line x1="${sec.x + 88}" y1="221" x2="${sec.x + 122}" y2="221"/>
-            <line x1="${sec.x + 88}" y1="228" x2="${sec.x + 122}" y2="228"/>
-            <line x1="${sec.x + 88}" y1="235" x2="${sec.x + 122}" y2="235"/>
-            <line x1="${sec.x + 88}" y1="242" x2="${sec.x + 122}" y2="242"/>
-          </g>
-          <!-- Pedestal stops cleanly above pill badge (zero text overlap!) -->
-          <path d="M ${sec.x + 92} 250 L ${sec.x + 89} 268 M ${sec.x + 118} 250 L ${sec.x + 121} 268" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
-          <!-- Clean white pill badge for fan power & SFP -->
-          <rect x="${sec.x + 10}" y="272" width="${sec.w - 20}" height="31" rx="6" fill="#ffffff" fill-opacity="0.95" stroke="#fbbf24" stroke-width="1.1"/>
-          <text x="${cx}" y="285" text-anchor="middle" font-size="9" font-weight="800" fill="#92400e">
-            ${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU} · ${Math.round(U.toDisplay(s.fanDp, "pressurePa", sys))} ${U.getUnit("pressurePa", sys)}
-          </text>
-          <text x="${cx}" y="297" text-anchor="middle" font-size="8.2" font-weight="700" fill="#b45309">
-            SFP ${U.fmt(sfp, "sfp", sys)} ${U.getUnit("sfp", sys)} (+${U.fmt(dTFan, "deltaT", sys)} ${U.getUnit("deltaT", sys)})
-          </text>
-        `;
-      }
-    });
-
-    // Dynamic vibration isolator legs evenly spaced across steel base skid
-    const legCount = Math.max(3, Math.round(casingW / 180) + 1);
-    let legsSvg = "";
-    for (let i = 0; i < legCount; i++) {
-      const lx = leftPad + 22 + (i * (casingW - 68)) / Math.max(1, legCount - 1);
-      legsSvg += `<rect x="${lx.toFixed(0)}" y="334" width="24" height="8" rx="1" fill="#334155"/>`;
-    }
-
-    // Dynamic bottom node summary items
-    const nodes = [
-      { c: "#c2410c", txt: `OA: ${U.fmt(oa.db, "temp", sys)} ${tU} / ${U.fmtNum(oa.rh, 0)}%` }
-    ];
-    if (hasErw) nodes.push({ c: "#d97706", txt: `ERW: ${U.fmt(oaAfterErw.db, "temp", sys)} ${tU}` });
-    if (hasMixing) nodes.push({ c: "#4f46e5", txt: `MA: ${U.fmt(ma.db, "temp", sys)} ${tU} / ${U.fmtNum(ma.rh, 0)}%` });
-    if (hasCoil) nodes.push({ c: "#0284c7", txt: `Off-Coil: ${U.fmt(offCoil.db, "temp", sys)} ${tU}` });
-    nodes.push({ c: "#0b5cad", txt: `SA: ${U.fmt(sa.db, "temp", sys)} ${tU} / ${U.fmtNum(sa.rh, 1)}%` });
-
-    const stripW = svgW - 32;
-    const nodeSpacing = (stripW - 140) / nodes.length;
-    const nodesSvg = nodes
-      .map((n, i) => {
-        const nx = 34 + i * nodeSpacing;
-        return `<circle cx="${nx}" cy="390" r="4.5" fill="${n.c}"/><text x="${nx + 10}" y="393" font-size="9.5" font-weight="700" fill="#334155">${n.txt}</text>`;
-      })
-      .join("");
-
     const activeTags = [
       hasExhaust ? "EA" : null,
       hasErw ? "ERW" : null,
@@ -480,122 +357,241 @@ window.Calculators.system = {
       "FAN"
     ].filter(Boolean).join(" · ");
 
+    const sections = [];
+    if (hasExhaust) sections.push({ type: hasErw ? "erw" : "exhaust", w: hasErw ? 76 : 56 });
+    if (hasFilterG4 || hasFilterF7) sections.push({ type: "filters", w: hasFilterG4 && hasFilterF7 ? 64 : 44 });
+    if (hasCoil) sections.push({ type: "coil", w: 72 });
+    sections.push({ type: "fan", w: 68 });
+
+    const ahuX = 248;
+    const ahuY = 104;
+    const ahuH = 88;
+    let cx = ahuX;
+    const placed = sections.map((sec) => {
+      const o = { ...sec, x: cx };
+      cx += sec.w;
+      return o;
+    });
+    const ahuRight = cx;
+    const ahuW = ahuRight - ahuX;
+    const roomX = ahuRight + 148;
+    const roomW = 132;
+    const svgW = roomX + roomW + 24;
+    const svgH = 276;
+
+    let secSvg = "";
+    let topCtrlSvg = "";
+
+    placed.forEach((sec, i) => {
+      const mx = sec.x + sec.w / 2;
+      if (i > 0) {
+        secSvg += `<line x1="${sec.x}" y1="${ahuY}" x2="${sec.x}" y2="${ahuY + ahuH}" stroke="#cbd5e1" stroke-width="1"/>`;
+      }
+      if (sec.type === "erw") {
+        secSvg += `
+          <rect x="${mx - 12}" y="${ahuY + 12}" width="24" height="64" rx="3" fill="#e2e8f0" stroke="#0f766e" stroke-width="1.4"/>
+          <line x1="${mx - 5}" y1="${ahuY + 12}" x2="${mx - 5}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
+          <line x1="${mx}" y1="${ahuY + 12}" x2="${mx}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
+          <line x1="${mx + 5}" y1="${ahuY + 12}" x2="${mx + 5}" y2="${ahuY + 76}" stroke="#475569" stroke-width="0.9"/>
+          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f766e">ERW</text>
+        `;
+        topCtrlSvg += `
+          <path d="M ${mx} ${ahuY} L ${mx} 52" fill="none" stroke="#78716c" stroke-width="2" marker-end="url(#sch-arr-ea)"/>
+          <rect x="${mx - 22}" y="28" width="44" height="18" rx="4" fill="#f5f5f4" stroke="#a8a29e"/>
+          <text x="${mx}" y="40" text-anchor="middle" font-size="8.5" font-weight="800" fill="#57534e">EA</text>
+        `;
+      } else if (sec.type === "exhaust") {
+        secSvg += `
+          <path d="M ${mx} ${ahuY + 34} L ${mx} ${ahuY}" fill="none" stroke="#78716c" stroke-width="1.8"/>
+          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#57534e">EA</text>
+        `;
+        topCtrlSvg += `
+          <path d="M ${mx} ${ahuY} L ${mx} 52" fill="none" stroke="#78716c" stroke-width="2" marker-end="url(#sch-arr-ea)"/>
+          <rect x="${mx - 22}" y="28" width="44" height="18" rx="4" fill="#f5f5f4" stroke="#a8a29e"/>
+          <text x="${mx}" y="40" text-anchor="middle" font-size="8.5" font-weight="800" fill="#57534e">EA</text>
+        `;
+      } else if (sec.type === "filters") {
+        if (hasFilterG4 && hasFilterF7) {
+          secSvg += `
+            <polyline points="${mx - 14},${ahuY + 14} ${mx - 22},${ahuY + 26} ${mx - 14},${ahuY + 38} ${mx - 22},${ahuY + 50} ${mx - 14},${ahuY + 62} ${mx - 22},${ahuY + 74}" fill="none" stroke="#475569" stroke-width="1.5"/>
+            <g fill="#f1f5f9" stroke="#334155" stroke-width="1.1">
+              <path d="M ${mx + 2} ${ahuY + 16} L ${mx + 20} ${ahuY + 21} L ${mx + 20} ${ahuY + 28} L ${mx + 2} ${ahuY + 33} Z"/>
+              <path d="M ${mx + 2} ${ahuY + 36} L ${mx + 20} ${ahuY + 41} L ${mx + 20} ${ahuY + 48} L ${mx + 2} ${ahuY + 53} Z"/>
+              <path d="M ${mx + 2} ${ahuY + 56} L ${mx + 20} ${ahuY + 61} L ${mx + 20} ${ahuY + 68} L ${mx + 2} ${ahuY + 73} Z"/>
+            </g>
+            <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">G4+F7</text>
+          `;
+        } else {
+          secSvg += `
+            <polyline points="${mx + 4},${ahuY + 14} ${mx - 6},${ahuY + 26} ${mx + 4},${ahuY + 38} ${mx - 6},${ahuY + 50} ${mx + 4},${ahuY + 62} ${mx - 6},${ahuY + 74}" fill="none" stroke="#475569" stroke-width="1.6"/>
+            <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">${hasFilterG4 ? "G4" : "F7"}</text>
+          `;
+        }
+      } else if (sec.type === "coil") {
+        secSvg += `
+          <rect x="${mx - 18}" y="${ahuY + 12}" width="36" height="64" rx="2" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.3"/>
+          <path d="M ${mx - 10} ${ahuY + 20} L ${mx + 10} ${ahuY + 28} L ${mx - 10} ${ahuY + 36} L ${mx + 10} ${ahuY + 44} L ${mx - 10} ${ahuY + 52} L ${mx + 10} ${ahuY + 60} L ${mx - 10} ${ahuY + 68}" fill="none" stroke="#0b5cad" stroke-width="1.9" stroke-linejoin="round"/>
+          <!-- Condensate drain tick -->
+          <path d="M ${mx} ${ahuY + 76} L ${mx} ${ahuY + 98} L ${mx + 22} ${ahuY + 98}" fill="none" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="${mx + 26}" y="${ahuY + 101}" font-size="8" font-weight="700" fill="#0369a1">${U.fmt(condLh, "condensate", sys, 1)} ${condU}</text>
+        `;
+        // Top CHWS/CHWR valve + TIC·HIC sensor dashed control line to Room
+        topCtrlSvg += `
+          <line x1="${mx}" y1="${ahuY}" x2="${mx}" y2="70" stroke="#0b5cad" stroke-width="1.6"/>
+          <polygon points="${mx - 6},76 ${mx},70 ${mx + 6},76" fill="#0b5cad"/>
+          <rect x="${mx - 28}" y="42" width="56" height="20" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+          <text x="${mx}" y="55" text-anchor="middle" font-size="8.5" font-weight="800" fill="#475569">TIC · HIC</text>
+          <path d="M ${mx + 28} 52 L ${roomX + roomW / 2} 52 L ${roomX + roomW / 2} ${ahuY - 8}" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3"/>
+        `;
+      } else if (sec.type === "fan") {
+        secSvg += `
+          <circle cx="${mx}" cy="${ahuY + 44}" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.6"/>
+          <circle cx="${mx}" cy="${ahuY + 44}" r="4" fill="#0b5cad"/>
+          <path d="M ${mx} ${ahuY + 44} Q ${mx - 10} ${ahuY + 26} ${mx + 8} ${ahuY + 28} Q ${mx + 6} ${ahuY + 40} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
+          <path d="M ${mx} ${ahuY + 44} Q ${mx + 16} ${ahuY + 50} ${mx + 6} ${ahuY + 62} Q ${mx - 2} ${ahuY + 54} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
+          <path d="M ${mx} ${ahuY + 44} Q ${mx - 16} ${ahuY + 56} ${mx - 14} ${ahuY + 38} Q ${mx - 6} ${ahuY + 42} ${mx} ${ahuY + 44}" fill="#0b5cad"/>
+          <text x="${mx}" y="${ahuY + ahuH + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369a1">${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}</text>
+        `;
+      }
+    });
+
+    const ahuMidX = ahuX + ahuW / 2;
+    const midY = ahuY + ahuH / 2; // 148
+    const mixX = 186;
+    const loopY = 236;
+
     const svgHtml = `
-      <svg viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Modular AHU Cutaway Engineering Schematic">
+      <svg viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clean Architectural AHU Schematic">
         <defs>
-          <marker id="ahu-arr-oa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#c2410c"/></marker>
-          <marker id="ahu-arr-erw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#d97706"/></marker>
-          <marker id="ahu-arr-ra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#0f766e"/></marker>
-          <marker id="ahu-arr-ea" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#78716c"/></marker>
-          <marker id="ahu-arr-ma" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#4f46e5"/></marker>
-          <marker id="ahu-arr-sa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#0284c7"/></marker>
-          <marker id="ahu-arr-chws" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#1d4ed8"/></marker>
-          <marker id="ahu-arr-chwr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#dc2626"/></marker>
-          <linearGradient id="ahu-rotor" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#e2e8f0"/><stop offset="40%" stop-color="#94a3b8"/><stop offset="70%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#64748b"/></linearGradient>
-          <linearGradient id="ahu-coil-fin" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#dbeafe"/><stop offset="50%" stop-color="#bfdbfe"/><stop offset="100%" stop-color="#93c5fd"/></linearGradient>
-          <linearGradient id="ahu-air-zone" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#fff4ec"/>
-            <stop offset="45%" stop-color="${hasMixing ? "#eef2ff" : "#fff4ec"}"/>
-            <stop offset="70%" stop-color="${hasCoil ? "#e0f2fe" : "#eef2ff"}"/>
-            <stop offset="100%" stop-color="#e0f2fe"/>
-          </linearGradient>
-          <linearGradient id="ahu-motor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#475569"/><stop offset="50%" stop-color="#334155"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
-          <linearGradient id="ahu-skid" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
-          <pattern id="ahu-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#cbd5e1" stroke-width="1.2"/></pattern>
+          <marker id="sch-arr-oa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#c2410c"/></marker>
+          <marker id="sch-arr-ma" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+          <marker id="sch-arr-sa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1L10 5L0 9z" fill="#0b5cad"/></marker>
+          <marker id="sch-arr-ra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#7c3aed"/></marker>
+          <marker id="sch-arr-ea" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#78716c"/></marker>
         </defs>
 
-        <!-- Title bar -->
-        <text x="16" y="20" font-size="11" font-weight="800" fill="#0f1f33" letter-spacing="0.04em">
-          ${vi ? "MẶT CẮT CHI TIẾT TỔ MÁY AHU (CẤU HÌNH ĐỘNG)" : "MODULAR AHU CUTAWAY SCHEMATIC"}
-        </text>
-        <text x="${svgW - 16}" y="20" text-anchor="end" font-size="10" font-weight="700" fill="#0b5cad">${activeTags}</text>
-
-        <!-- OA Rain Hood & Duct -->
-        <path d="M 14 180 L 54 180 L 54 278 L 30 278 L 14 202 Z" fill="#fff2eb" stroke="#c2410c" stroke-width="1.5"/>
-        <rect x="54" y="186" width="60" height="86" fill="#fff2eb" stroke="#fb923c" stroke-width="1.4"/>
-        <g stroke="#9a3412" stroke-width="2" stroke-linecap="round">
-          <line x1="25" y1="198" x2="48" y2="192"/><line x1="28" y1="212" x2="48" y2="206"/>
-          <line x1="31" y1="226" x2="48" y2="220"/><line x1="34" y1="240" x2="48" y2="234"/>
-          <line x1="37" y1="254" x2="48" y2="248"/><line x1="40" y1="268" x2="48" y2="262"/>
+        <!-- Weather Louver OA Intake -->
+        <rect x="20" y="${midY - 24}" width="22" height="48" rx="2" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+        <g stroke="#475569" stroke-width="1.5">
+          <line x1="23" y1="${midY - 14}" x2="39" y2="${midY - 18}"/>
+          <line x1="23" y1="${midY - 4}" x2="39" y2="${midY - 8}"/>
+          <line x1="23" y1="${midY + 6}" x2="39" y2="${midY + 2}"/>
+          <line x1="23" y1="${midY + 16}" x2="39" y2="${midY + 12}"/>
         </g>
 
-        <!-- Flexible Collar & SA Duct -->
-        <path d="M ${casingRight} 184 L ${casingRight + 18} 184 L ${casingRight + 18} 274 L ${casingRight} 274 Z" fill="#475569" stroke="#1e293b"/>
-        <g stroke="#94a3b8" stroke-width="1.2">
-          <line x1="${casingRight + 4}" y1="184" x2="${casingRight + 4}" y2="274"/>
-          <line x1="${casingRight + 9}" y1="184" x2="${casingRight + 9}" y2="274"/>
-          <line x1="${casingRight + 14}" y1="184" x2="${casingRight + 14}" y2="274"/>
-        </g>
-        <rect x="${casingRight + 18}" y="186" width="100" height="86" fill="#ecf7fe" stroke="#0284c7" stroke-width="1.5"/>
-
-        <!-- Top Ducts / Piping -->
-        ${topDuctsSvg}
-
-        <!-- Double-skin Casing -->
-        <rect x="${leftPad}" y="${casingTop}" width="${casingW}" height="${casingH}" rx="5" fill="#475569" stroke="#1e293b" stroke-width="2"/>
-        <rect x="${leftPad + 6}" y="${casingTop + 6}" width="${casingW - 12}" height="${casingH - 12}" rx="3" fill="url(#ahu-hatch)"/>
-        <rect x="${leftPad + 12}" y="${innerTop}" width="${casingW - 24}" height="${innerH}" rx="2" fill="url(#ahu-air-zone)" stroke="#64748b"/>
-
-        <!-- OA Intake Damper blades inside left wall -->
-        <g stroke="#c2410c" stroke-width="2.2" stroke-linecap="round">
-          <line x1="${leftPad + 16}" y1="196" x2="${leftPad + 30}" y2="204"/>
-          <line x1="${leftPad + 16}" y1="216" x2="${leftPad + 30}" y2="224"/>
-          <line x1="${leftPad + 16}" y1="236" x2="${leftPad + 30}" y2="244"/>
-          <line x1="${leftPad + 16}" y1="256" x2="${leftPad + 30}" y2="264"/>
-        </g>
-
-        <!-- Section dividers & internals -->
-        ${jointsSvg}
-        ${internalsSvg}
-
-        <!-- OA entry arrow & SA exit arrow -->
-        <path d="M 58 ${airMidY} L ${leftPad + 48} ${airMidY}" fill="none" stroke="#c2410c" stroke-width="2.5" marker-end="url(#ahu-arr-oa)"/>
-        ${arrowSvg}
-        <path d="M ${casingRight - 14} ${airMidY} L ${svgW - 26} ${airMidY}" fill="none" stroke="#0284c7" stroke-width="2.8" marker-end="url(#ahu-arr-sa)"/>
-
-        <!-- Base Steel Skid & Legs -->
-        <rect x="${leftPad - 4}" y="${casingTop + casingH}" width="${casingW + 8}" height="14" rx="2" fill="url(#ahu-skid)"/>
-        ${legsSvg}
-        <line x1="${leftPad - 24}" y1="342" x2="${casingRight + 24}" y2="342" stroke="#94a3b8" stroke-width="1.2"/>
-
-        <!-- Condensate P-trap drain -->
-        ${drainSvg}
-
-        <!-- Inline Editable Inputs -->
-        <text x="16" y="142" font-size="10.5" font-weight="800" fill="#c2410c">${vi ? "GIÓ TƯƠI (OA)" : "OUTDOOR AIR (OA)"}</text>
-        <foreignObject x="16" y="148" width="92" height="26">
+        <!-- OA Duct Line + Pill + Inline Flow Input -->
+        <line x1="42" y1="${midY}" x2="${hasMixing ? mixX - 6 : ahuX - 4}" y2="${midY}" stroke="#c2410c" stroke-width="2.4" marker-end="url(#sch-arr-oa)"/>
+        <rect x="82" y="${midY - 28}" width="40" height="18" rx="5" fill="#fff2eb" stroke="#fdba74" stroke-width="1.2"/>
+        <text x="102" y="${midY - 16}" text-anchor="middle" font-size="9" font-weight="800" fill="#c2410c">OA</text>
+        <text x="102" y="${midY + 17}" text-anchor="middle" font-size="10" font-weight="700" fill="#9a3412">${U.fmt(oa.db, "temp", sys)} ${tU}</text>
+        <foreignObject x="58" y="${midY + 23}" width="88" height="26">
           <div class="svg-input-box" xmlns="http://www.w3.org/1999/xhtml">
             <input type="number" step="50" min="0" data-svg-field="oaFlow" data-unit="flow" value="${Math.round(U.toDisplay(oaFlow, "flow", sys))}" ${!hasMixing ? "disabled" : ""} />
             <span>${fU}</span>
           </div>
         </foreignObject>
-        <text x="16" y="298" font-size="11" font-weight="800" fill="#9a3412">${U.fmt(oa.db, "temp", sys)} ${tU} · ${U.fmtNum(oa.rh, 0)}%</text>
-        <text x="16" y="312" font-size="9" font-weight="600" fill="#7c2d12">W ${U.fmt(oa.W, "humRatio", sys, 1)} · h ${U.fmt(oa.h, "enthalpy", sys, 1)}</text>
 
-        <text x="${casingRight + 24}" y="142" font-size="10.5" font-weight="800" fill="#0369a1">${vi ? "GIÓ CẤP (SA)" : "SUPPLY AIR (SA)"}</text>
-        <foreignObject x="${casingRight + 24}" y="148" width="96" height="26">
+        ${
+          hasMixing
+            ? `
+          <!-- Mixing node & MA line -->
+          <circle cx="${mixX}" cy="${midY}" r="5" fill="#ffffff" stroke="#475569" stroke-width="1.8"/>
+          <line x1="${mixX + 5}" y1="${midY}" x2="${ahuX - 3}" y2="${midY}" stroke="#475569" stroke-width="1.8" marker-end="url(#sch-arr-ma)"/>
+          <rect x="${mixX + 10}" y="${midY - 28}" width="38" height="18" rx="5" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.2"/>
+          <text x="${mixX + 29}" y="${midY - 16}" text-anchor="middle" font-size="9" font-weight="800" fill="#4338ca">MA</text>
+          <text x="${mixX + 29}" y="${midY + 16}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569">${U.fmt(ma.db, "temp", sys)} ${tU}</text>
+
+          <!-- Return Air (RA) dashed loop from Room back to mixing node -->
+          <path d="M ${roomX + roomW / 2} ${ahuY + ahuH + 8} L ${roomX + roomW / 2} ${loopY} L ${mixX} ${loopY} L ${mixX} ${midY + 8}" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#sch-arr-ra)"/>
+          <rect x="${ahuMidX - 42}" y="${loopY - 12}" width="116" height="22" rx="6" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1.2"/>
+          <text x="${ahuMidX + 16}" y="${loopY + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#6d28d9">
+            RA · ${U.fmt(raFlow, "flow", sys)} ${fU} (${raPct}%)
+          </text>
+        `
+            : ""
+        }
+
+        <!-- Clean Light-Framed AHU Casing -->
+        <rect x="${ahuX}" y="${ahuY}" width="${ahuW}" height="${ahuH}" rx="4" fill="#fafcff" stroke="#475569" stroke-width="1.6"/>
+        ${topCtrlSvg}
+        ${secSvg}
+
+        <!-- AHU Summary Caption underneath casing -->
+        <text x="${ahuMidX}" y="${ahuY + ahuH + 28}" text-anchor="middle" font-size="10" font-weight="800" fill="#0b5cad">
+          AHU · ${hasCoil ? `${U.fmt(qCoil, "power", sys, 1)} ${pwU}` : `${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}`}
+        </text>
+        ${hasCoil ? `<text x="${ahuMidX}" y="${ahuY + ahuH + 41}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">CA ${U.fmt(offCoil.db, "temp", sys)} ${tU} · ${U.fmtNum(offCoil.rh, 0)}% RH</text>` : ""}
+
+        <!-- Supply Air (SA) Duct Line + Pill + Inline Flow Input -->
+        <line x1="${ahuRight}" y1="${midY}" x2="${roomX - 4}" y2="${midY}" stroke="#0b5cad" stroke-width="2.6" marker-end="url(#sch-arr-sa)"/>
+        <rect x="${ahuRight + 48}" y="${midY - 28}" width="40" height="18" rx="5" fill="#0b5cad"/>
+        <text x="${ahuRight + 68}" y="${midY - 16}" text-anchor="middle" font-size="9" font-weight="800" fill="#ffffff">SA</text>
+        <text x="${ahuRight + 68}" y="${midY + 17}" text-anchor="middle" font-size="10" font-weight="800" fill="#0b5cad">${U.fmt(sa.db, "temp", sys)} ${tU}</text>
+        <foreignObject x="${ahuRight + 22}" y="${midY + 23}" width="94" height="26">
           <div class="svg-input-box" xmlns="http://www.w3.org/1999/xhtml">
             <input type="number" step="100" min="1" data-svg-field="supplyFlow" data-unit="flow" value="${Math.round(U.toDisplay(s.supplyFlow, "flow", sys))}" />
             <span>${fU}</span>
           </div>
         </foreignObject>
-        <text x="${casingRight + 24}" y="298" font-size="12" font-weight="800" fill="#0b5cad">${U.fmt(sa.db, "temp", sys)} ${tU}</text>
-        <text x="${casingRight + 24}" y="312" font-size="9.5" font-weight="600" fill="#075985">${U.fmtNum(sa.rh, 1)}% RH · h ${U.fmt(sa.h, "enthalpy", sys, 1)}</text>
 
-        <!-- Bottom Node Summary Bar -->
-        <rect x="16" y="373" width="${stripW}" height="34" rx="7" fill="#f8fafc" stroke="#e2e8f0"/>
-        ${nodesSvg}
-        <text x="${svgW - 28}" y="393" text-anchor="end" font-size="9.5" font-weight="800" fill="#15803d">
-          ${hasCoil ? `${vi ? "Tải" : "Load"}: ${U.fmtNum(qCoil / 3.5168525, 2)} TR` : `${U.fmt(fanPowerKw, "power", sys, 1)} ${pwU}`}
-        </text>
-        <text x="${svgW / 2}" y="424" text-anchor="middle" font-size="9.2" fill="#64748b">
-          W (${wU}) · h (${hU}) · ${vi ? "Tích/bỏ tích các thành phần ở cột bên trái để thêm hoặc ẩn khoang trên sơ đồ." : "Tick/untick components on the left panel to add or hide AHU sections."}
+        <!-- Conditioned Room Block (Phòng) -->
+        <rect x="${roomX}" y="${ahuY - 8}" width="${roomW}" height="${ahuH + 16}" rx="6" fill="#f8fafc" stroke="#334155" stroke-width="1.8"/>
+        <!-- Ceiling diffuser symbol -->
+        <line x1="${roomX + 18}" y1="${ahuY + 8}" x2="${roomX + roomW - 18}" y2="${ahuY + 8}" stroke="#64748b" stroke-width="1.2"/>
+        <polygon points="${roomX + roomW / 2 - 14},${ahuY + 8} ${roomX + roomW / 2 + 14},${ahuY + 8} ${roomX + roomW / 2 + 20},${ahuY + 16} ${roomX + roomW / 2 - 20},${ahuY + 16}" fill="#e0f2fe" stroke="#0284c7" stroke-width="1"/>
+        <text x="${roomX + roomW / 2}" y="${midY - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${vi ? "Phòng" : "Room"}</text>
+        <text x="${roomX + roomW / 2}" y="${midY + 10}" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">${U.fmt(ra.db, "temp", sys)} ${tU}</text>
+        <text x="${roomX + roomW / 2}" y="${midY + 26}" text-anchor="middle" font-size="10" font-weight="600" fill="#475569">${U.fmtNum(ra.rh, 1)}% RH</text>
+        <text x="${roomX + roomW / 2}" y="${midY + 42}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#94a3b8">TE · HE</text>
+
+        <!-- Footer caption -->
+        <text x="${svgW / 2}" y="${svgH - 10}" text-anchor="middle" font-size="9.5" fill="#64748b">
+          ${vi ? "Gió ngoài" : "OA"} ${U.fmt(oaFlow, "flow", sys)} ${fU} (${oaPct}%) · ${hasMixing ? `${vi ? "Gió hồi" : "RA"} ${U.fmt(raFlow, "flow", sys)} ${fU} (${raPct}%) · ` : ""}${vi ? "Cấp vào phòng" : "Supply"} ${U.fmt(sa.db, "temp", sys)} ${tU} · ${U.fmtNum(sa.rh, 1)}% RH
         </text>
       </svg>
     `;
 
+    // Working steps
+    const working = [];
+    if (hasErw) {
+      working.push({
+        label: "ERW",
+        expr: `OA ${oa.db.toFixed(1)}°C → ${oaAfterErw.db.toFixed(2)}°C, W ${(oaAfterErw.W * 1000).toFixed(2)} g/kg, Q_saved = ${erwSavedKw.toFixed(2)} kW`
+      });
+    }
+    if (hasMixing) {
+      working.push({
+        label: vi ? "Buồng trộn (MA)" : "Mixing box (MA)",
+        expr: `OA ${oaPct}% + RA ${raPct}% → t_m = ${ma.db.toFixed(2)} °C, W_m = ${(ma.W * 1000).toFixed(2)} g/kg, h_m = ${ma.h.toFixed(2)} kJ/kg`
+      });
+    }
+    if (hasCoil) {
+      working.push({
+        label: "Cooling Coil (CA)",
+        expr: `Q_total = ${qCoil.toFixed(2)} kW (Q_s = ${qSens.toFixed(2)}, Q_L = ${qLat.toFixed(2)} kW);  SHR = ${shr.toFixed(3)};  CHW = ${chwLs.toFixed(2)} L/s;  ${vi ? "Nước ngưng" : "Cond."} = ${condLh.toFixed(1)} L/h`
+      });
+    }
+    working.push({
+      label: vi ? "Quạt cấp (SA)" : "Supply fan (SA)",
+      expr: `P_fan = ${(s.supplyFlow / 1000).toFixed(2)} × ${s.fanDp} / (1000 × ${fanEff.toFixed(2)}) = ${fanPowerKw.toFixed(2)} kW;  ΔT_fan = +${dTFan.toFixed(2)} K → t_SA = ${sa.db.toFixed(2)} °C`
+    });
+
+    // Color-coded states table
+    const stCols = [`<span class="state-tag oa">OA</span>${vi ? "Gió ngoài" : "Outdoor"}`];
+    const stList = [oa];
+    if (hasErw) { stCols.push(`<span class="state-tag erw">ERW</span>${vi ? "Sau ERW" : "After ERW"}`); stList.push(oaAfterErw); }
+    if (hasMixing) {
+      stCols.push(`<span class="state-tag ra">RA</span>${vi ? "Gió hồi" : "Return"}`);
+      stCols.push(`<span class="state-tag ma">MA</span>${vi ? "Hòa trộn" : "Mixed"}`);
+      stList.push(ra, ma);
+    }
+    if (hasCoil) { stCols.push(`<span class="state-tag ca">CA</span>${vi ? "Ra dàn" : "Off Coil"}`); stList.push(offCoil); }
+    stCols.push(`<span class="state-tag sa">SA</span>${vi ? "Gió cấp" : "Supply"}`);
+    stList.push(sa);
+
     return {
       kpis,
+      extraChartHtml,
       modeBadge: {
         cls: hasCoil ? "summer" : "neutral",
         text: `${hasMixing ? "AHU" : "FAHU 100% OA"} · ${activeTags}`
@@ -605,13 +601,13 @@ window.Calculators.system = {
       working,
       svgHtml,
       method: vi
-        ? "Chuỗi xử lý AHU mô-đun: chỉ tính toán các khoang đang được tích chọn (ERW, Buồng trộn, Cooling Coil, Quạt cấp draw-through ΔT = P_fan/(ṁ·c_p))."
-        : "Modular AHU chain: computes only enabled sections (ERW, Mixing Box, Cooling Coil, draw-through supply fan heat ΔT = P_fan/(ṁ·c_p)).",
+        ? "Chuỗi xử lý không khí mô-đun theo ASHRAE Fundamentals Ch.1 (Hyland–Wexler): chỉ tính các khoang đang được bật (ERW, Hòa trộn OA+RA, Cooling Coil, Quạt cấp draw-through)."
+        : "Modular AHU process chain per ASHRAE Fundamentals Ch.1 (Hyland–Wexler): computes only enabled sections (ERW, OA+RA mixing, Cooling Coil, draw-through supply fan heat).",
       assumptions: vi
-        ? ["Quạt bố trí kiểu draw-through (sau coil).", "Bỏ qua tổn thất nhiệt qua vỏ AHU.", "ERW yêu cầu bật Gió thải (EA)."]
-        : ["Draw-through supply fan arrangement.", "Negligible casing heat gain.", "ERW requires Exhaust Air (EA) to be enabled."],
+        ? ["Quạt bố trí kiểu draw-through (sau coil).", "Bỏ qua tổn thất nhiệt qua vỏ AHU và ống gió.", "ERW yêu cầu bật Gió thải (EA)."]
+        : ["Draw-through supply fan arrangement.", "Negligible casing and duct heat gains.", "ERW requires Exhaust Air (EA) enabled."],
       csvRows: [
-        ["Calculator", "Modular Full AHU System"],
+        ["Calculator", "Full AHU System"],
         ["Config", activeTags],
         ["Supply flow", U.toDisplay(s.supplyFlow, "flow", sys).toFixed(0), fU],
         ["OA flow", U.toDisplay(oaFlow, "flow", sys).toFixed(0), fU],
@@ -637,41 +633,42 @@ window.Calculators.system = {
 
     return `
       <div class="input-section">
-        <div class="section-heading">${vi ? "Thành phần hiển thị trên sơ đồ" : "AHU Components (Show / Hide)"}</div>
+        <div class="section-heading">${vi ? "Thành phần hiển thị trên sơ đồ" : "AHU Components"}</div>
         <div class="component-checks">
           ${chip("hasExhaust", vi ? "Gió thải (EA)" : "Exhaust (EA)", s.hasExhaust)}
           ${chip("hasErw", vi ? "Bánh xe ERW" : "ERW Wheel", s.hasExhaust && s.hasErw, !s.hasExhaust)}
           ${chip("hasMixing", vi ? "Buồng trộn (RA)" : "Mixing (RA)", s.hasMixing)}
-          ${chip("hasCoil", vi ? "Cooling Coil" : "Cooling Coil", s.hasCoil)}
+          ${chip("hasCoil", "Cooling Coil", s.hasCoil)}
           ${chip("hasFilterG4", vi ? "Lọc thô G4" : "Filter G4", s.hasFilterG4)}
           ${chip("hasFilterF7", vi ? "Lọc túi F7/F9" : "Bag F7/F9", s.hasFilterF7)}
         </div>
-        ${!s.hasExhaust ? `<p class="hidden-note">${vi ? "Tích 'Gió thải (EA)' để hiện khoang thải gió và bật bánh xe ERW." : "Tick 'Exhaust (EA)' to show the exhaust duct and enable ERW."}</p>` : ""}
       </div>
 
       <div class="input-section">
-        <div class="section-heading">${vi ? "Lưu lượng hệ thống" : "System Airflow"}</div>
-        <div class="form-grid">
+        <div class="section-heading">${vi ? "Lưu lượng gió" : "Airflow"}</div>
+        <div class="form-grid form-grid-1">
           <div class="field">
-            <label for="f-supplyFlow">${vi ? "Tổng gió cấp (SA)" : "Supply flow"}</label>
+            <label for="f-supplyFlow">${vi ? "Tổng gió cấp (SA)" : "Supply airflow"}</label>
             <div class="input-wrap"><input id="f-supplyFlow" type="number" step="100" data-field="supplyFlow" data-unit="flow" value="${Math.round(U.toDisplay(s.supplyFlow, "flow", sys))}" /><span class="input-unit">${fU}</span></div>
+            <input type="range" class="input-slider" min="${Math.round(U.toDisplay(500, "flow", sys))}" max="${Math.round(U.toDisplay(15000, "flow", sys))}" step="100" data-field="supplyFlow" data-unit="flow" value="${Math.round(U.toDisplay(s.supplyFlow, "flow", sys))}" />
           </div>
           <div class="field">
-            <label for="f-oaFlow">${vi ? "Gió tươi (OA)" : "Outdoor air"}</label>
+            <label for="f-oaFlow">${vi ? "Gió tươi (OA)" : "Outdoor air (OA)"}</label>
             <div class="input-wrap"><input id="f-oaFlow" type="number" step="50" data-field="oaFlow" data-unit="flow" value="${Math.round(U.toDisplay(s.hasMixing ? s.oaFlow : s.supplyFlow, "flow", sys))}" ${!s.hasMixing ? "disabled" : ""} /><span class="input-unit">${fU}</span></div>
+            ${s.hasMixing ? `<input type="range" class="input-slider teal" min="0" max="${Math.round(U.toDisplay(s.supplyFlow, "flow", sys))}" step="50" data-field="oaFlow" data-unit="flow" value="${Math.round(U.toDisplay(s.oaFlow, "flow", sys))}" />` : ""}
           </div>
         </div>
       </div>
 
       <div class="input-section">
-        <div class="section-heading">${vi ? "Điều kiện thiết kế (OA" : "Design Conditions (OA"}${s.hasMixing || (s.hasExhaust && s.hasErw) ? " & RA)" : ")"}</div>
+        <div class="section-heading">${vi ? "Điều kiện không khí" : "Air Conditions"}</div>
         <div class="form-grid">
-          <div class="field"><label for="f-oaDb">OA DB</label><div class="input-wrap"><input id="f-oaDb" type="number" step="0.1" data-field="oaDb" data-unit="temp" value="${U.toDisplay(s.oaDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
-          <div class="field"><label for="f-oaWb">OA WB</label><div class="input-wrap"><input id="f-oaWb" type="number" step="0.1" data-field="oaWb" data-unit="temp" value="${U.toDisplay(s.oaWb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
+          <div class="field"><label for="f-oaDb"><span class="state-tag oa" style="min-width:26px;padding:1px 4px;margin-right:3px;">OA</span>DB</label><div class="input-wrap"><input id="f-oaDb" type="number" step="0.1" data-field="oaDb" data-unit="temp" value="${U.toDisplay(s.oaDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
+          <div class="field"><label for="f-oaWb">WB</label><div class="input-wrap"><input id="f-oaWb" type="number" step="0.1" data-field="oaWb" data-unit="temp" value="${U.toDisplay(s.oaWb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
           ${
             s.hasMixing || (s.hasExhaust && s.hasErw)
-              ? `<div class="field"><label for="f-raDb">RA DB</label><div class="input-wrap"><input id="f-raDb" type="number" step="0.1" data-field="raDb" data-unit="temp" value="${U.toDisplay(s.raDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
-                 <div class="field"><label for="f-raRh">RA RH</label><div class="input-wrap"><input id="f-raRh" type="number" step="1" data-field="raRh" data-unit="none" value="${s.raRh}" /><span class="input-unit">%</span></div></div>`
+              ? `<div class="field"><label for="f-raDb"><span class="state-tag ra" style="min-width:26px;padding:1px 4px;margin-right:3px;">RA</span>DB</label><div class="input-wrap"><input id="f-raDb" type="number" step="0.1" data-field="raDb" data-unit="temp" value="${U.toDisplay(s.raDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
+                 <div class="field"><label for="f-raRh">RH</label><div class="input-wrap"><input id="f-raRh" type="number" step="1" data-field="raRh" data-unit="none" value="${s.raRh}" /><span class="input-unit">%</span></div></div>`
               : ""
           }
         </div>
@@ -680,10 +677,18 @@ window.Calculators.system = {
       ${
         s.hasCoil
           ? `<div class="input-section">
-               <div class="section-heading">Cooling Coil</div>
+               <div class="section-heading"><span><span class="state-tag ca" style="min-width:26px;padding:1px 4px;">CA</span>${vi ? "Gió ra dàn lạnh (Off-coil)" : "Off-Coil Condition"}</span></div>
                <div class="form-grid">
-                 <div class="field"><label for="f-offCoilDb">Off-coil DB</label><div class="input-wrap"><input id="f-offCoilDb" type="number" step="0.1" data-field="offCoilDb" data-unit="temp" value="${U.toDisplay(s.offCoilDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div></div>
-                 <div class="field"><label for="f-offCoilRh">Off-coil RH</label><div class="input-wrap"><input id="f-offCoilRh" type="number" step="1" data-field="offCoilRh" data-unit="none" value="${s.offCoilRh}" /><span class="input-unit">%</span></div></div>
+                 <div class="field">
+                   <label for="f-offCoilDb">T off-coil</label>
+                   <div class="input-wrap"><input id="f-offCoilDb" type="number" step="0.5" data-field="offCoilDb" data-unit="temp" value="${U.toDisplay(s.offCoilDb, "temp", sys).toFixed(1)}" /><span class="input-unit">${tU}</span></div>
+                   <input type="range" class="input-slider" min="${Math.round(U.toDisplay(8, "temp", sys))}" max="${Math.round(U.toDisplay(22, "temp", sys))}" step="0.5" data-field="offCoilDb" data-unit="temp" value="${U.toDisplay(s.offCoilDb, "temp", sys).toFixed(1)}" />
+                 </div>
+                 <div class="field">
+                   <label for="f-offCoilRh">RH</label>
+                   <div class="input-wrap"><input id="f-offCoilRh" type="number" step="1" data-field="offCoilRh" data-unit="none" value="${s.offCoilRh}" /><span class="input-unit">%</span></div>
+                   <input type="range" class="input-slider teal" min="70" max="100" step="1" data-field="offCoilRh" data-unit="none" value="${s.offCoilRh}" />
+                 </div>
                </div>
              </div>`
           : ""
@@ -734,10 +739,7 @@ window.Calculators.system = {
 
   handleSpecialAction() { return false; },
   onFieldChange(field, s) {
-    if (field === "hasExhaust" && !s.hasExhaust) {
-      s.hasErw = false;
-    } else if (field === "hasErw" && s.hasErw) {
-      s.hasExhaust = true;
-    }
+    if (field === "hasExhaust" && !s.hasExhaust) s.hasErw = false;
+    else if (field === "hasErw" && s.hasErw) s.hasExhaust = true;
   }
 };
