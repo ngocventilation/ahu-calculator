@@ -599,6 +599,53 @@ body {
   margin: 4px 0 0 0;
 }
 
+.component-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.check-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.check-chip:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-subtle);
+}
+
+.check-chip input[type="checkbox"] {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.check-chip.checked {
+  background: var(--accent-primary-soft);
+  border-color: #93c5fd;
+  color: var(--accent-primary);
+}
+
+.check-chip.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ==========================================================================
    Right Column: Diagram, KPIs, Table, Working
    ========================================================================== */

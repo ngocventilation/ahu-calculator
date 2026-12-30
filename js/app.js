@@ -305,11 +305,20 @@
 
     // Form input live updates
     $("#inputPanelBody").addEventListener("input", (e) => {
-      if (e.target.matches("[data-field]") && e.target.tagName !== "SELECT") {
+      if (e.target.matches("[data-field]") && e.target.tagName !== "SELECT" && e.target.type !== "checkbox") {
         handleNumericInput(e.target, false);
       }
     });
     $("#inputPanelBody").addEventListener("change", (e) => {
+      if (e.target.matches("input[type='checkbox'][data-field]")) {
+        const field = e.target.dataset.field;
+        const data = state.data[state.activeCalc];
+        const calc = window.Calculators[state.activeCalc];
+        data[field] = e.target.checked;
+        if (calc.onFieldChange) calc.onFieldChange(field, data);
+        renderAll();
+        return;
+      }
       if (e.target.matches("select[data-field]")) {
         handleNumericInput(e.target, false);
       }
