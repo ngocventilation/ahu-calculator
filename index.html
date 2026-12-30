@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AHU Calculator Suite — Energy Recovery Wheel, Cooling Coil & Psychrometrics</title>
+  <meta name="description" content="Free engineering calculator suite for Air Handling Units (AHU): Energy Recovery Wheel, Cooling Coil, Plate Heat Exchanger, Heat Pipe (WAHX), Mixing Box, Full AHU Process, and Psychrometrics following ASHRAE & AHRI 1060." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="brand" aria-label="AHU Calculator Suite Home">
+        <div class="brand-mark">AHU</div>
+        <div class="brand-text">
+          <span class="brand-title" id="brandTitle">AHU Calculator Suite</span>
+          <span class="brand-sub" id="brandSub">Công cụ tính toán thiết kế AHU theo chuẩn ASHRAE</span>
+        </div>
+      </a>
+      <div class="header-controls">
+        <div class="segmented" id="unitToggle" role="group" aria-label="Unit system">
+          <button type="button" class="active" data-unit-sys="SI">SI</button>
+          <button type="button" data-unit-sys="IP">IP</button>
+        </div>
+        <div class="segmented" id="langToggle" role="group" aria-label="Language">
+          <button type="button" class="active" data-lang="vi">VI</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+    <nav class="calc-nav" aria-label="AHU Calculators">
+      <div class="calc-nav-inner" id="calcTabs"></div>
+    </nav>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main-container">
+    <!-- Print-only header -->
+    <div class="print-header">
+      <div class="print-header-left">
+        <h2 id="printCompany">AHU Calculator Suite</h2>
+        <p id="printMeta"></p>
+      </div>
+      <div class="print-header-logo" id="printLogoWrap"></div>
+    </div>
+
+    <!-- Intro header -->
+    <section class="page-intro">
+      <div>
+        <h1 id="pageTitle">Bánh xe thu hồi nhiệt (Energy Recovery Wheel)</h1>
+        <p id="pageSubtitle"></p>
+      </div>
+      <span class="standard-badge" id="pageStandard">ASHRAE Fundamentals Ch.1 · AHRI 1060</span>
+    </section>
+
+    <!-- Action Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <button type="button" class="btn" id="btnReset">↺ <span id="btnResetText">Đặt lại ví dụ</span></button>
+        <button type="button" class="btn" id="btnCompany">🏢 <span id="btnCompanyText">Thông tin công ty</span></button>
+      </div>
+      <div class="toolbar-group">
+        <button type="button" class="btn" id="btnCsv">⬇ <span id="btnCsvText">Xuất Excel (CSV)</span></button>
+        <button type="button" class="btn" id="btnSave">💾 <span id="btnSaveText">Lưu dự án</span></button>
+        <button type="button" class="btn" id="btnSaved">📂 <span id="btnSavedText">Dự án đã lưu</span></button>
+        <button type="button" class="btn btn-primary" id="btnPrint">🖨 <span id="btnPrintText">In báo cáo / PDF</span></button>
+      </div>
+    </div>
+
+    <!-- Optional Company Report Metadata -->
+    <section class="card report-meta-panel" id="reportMetaPanel">
+      <div class="card-body">
+        <div class="report-meta-grid">
+          <div class="field">
+            <label for="metaCompany" id="lblCompanyName">Tên công ty</label>
+            <div class="input-wrap"><input id="metaCompany" type="text" placeholder="e.g. Ngoc Ventilation Co." /></div>
+          </div>
+          <div class="field">
+            <label for="metaPreparedBy" id="lblPreparedBy">Người lập</label>
+            <div class="input-wrap"><input id="metaPreparedBy" type="text" placeholder="HVAC Engineer" /></div>
+          </div>
+          <div class="field">
+            <label for="metaProject" id="lblProjectName">Tên dự án</label>
+            <div class="input-wrap"><input id="metaProject" type="text" placeholder="Project / AHU Tag" /></div>
+          </div>
+          <div class="field">
+            <label id="lblUploadLogo" for="metaLogoInput">Tải logo</label>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input id="metaLogoInput" type="file" accept="image/png,image/jpeg,image/svg+xml" style="font-size:0.76rem; max-width:165px;" />
+              <img id="logoPreview" class="logo-preview" alt="Logo preview" style="display:none;" />
+              <button type="button" class="btn btn-ghost" id="btnRemoveLogo" style="padding:4px 8px; font-size:0.74rem;">Xoá logo</button>
+            </div>
+            <span class="hidden-note" id="logoNote"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-Column Workspace -->
+    <div class="workspace-grid">
+      <!-- Left: Inputs -->
+      <aside class="card input-column" aria-label="Inputs">
+        <div id="inputPanelBody"></div>
+      </aside>
+
+      <!-- Right: Schematic, KPIs, Table, Working, Method -->
+      <section class="output-stack" aria-live="polite">
+        <!-- Warnings -->
+        <div id="warningsBox" style="display:none;"></div>
+
+        <!-- Interactive SVG Schematic Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="mode-banner summer" id="modeBadge"></span>
+            <button type="button" class="btn btn-ghost no-print" id="btnEnlarge" style="font-size:0.78rem; padding:4px 8px;">Phóng to sơ đồ</button>
+          </div>
+          <div class="diagram-wrap" id="diagramWrap"></div>
+          <div class="diagram-hint" style="padding:0 14px 10px 14px;">
+            <span id="diagramHintText">Nhập trực tiếp vào các ô trên sơ đồ — biểu mẫu bên dưới tự động cập nhật.</span>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- Psychrometric States Table -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" id="stateTableTitle">Bảng thông số trạng thái không khí</h2>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead id="statesThead"></thead>
+              <tbody id="statesTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Step-by-step Working -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" id="workingTitle">Diễn giải tính toán từng bước (Working)</h2>
+          </div>
+          <div class="card-body">
+            <div class="working-list" id="workingList"></div>
+          </div>
+        </div>
+
+        <!-- Method & Assumptions -->
+        <div class="card">
+          <div class="card-body">
+            <div class="method-grid">
+              <div class="method-block">
+                <h3 id="methodTitle">Phương pháp tính (Method)</h3>
+                <p id="methodText"></p>
+              </div>
+              <div class="method-block">
+                <h3 id="assumptionsTitle">Giả thiết & giới hạn (Assumptions)</h3>
+                <ul id="assumptionsList"></ul>
+              </div>
+            </div>
+            <p class="disclaimer-note" id="disclaimerText"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="footerText"></footer>
+
+  <!-- Enlarged Diagram Modal -->
+  <div class="modal-backdrop" id="enlargeModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong id="enlargeTitle"></strong>
+        <button type="button" class="btn" data-close-modal>✕</button>
+      </div>
+      <div class="modal-body" id="enlargeBody"></div>
+    </div>
+  </div>
+
+  <!-- Save Project Modal -->
+  <div class="modal-backdrop" id="saveModal">
+    <div class="modal-card narrow">
+      <div class="modal-header">
+        <strong id="saveModalTitle">Lưu bản tính</strong>
+        <button type="button" class="btn" data-close-modal>✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field" style="margin-bottom:14px;">
+          <label for="saveCalcTitle" id="lblCalcTitle">Tiêu đề bản tính</label>
+          <div class="input-wrap"><input id="saveCalcTitle" type="text" /></div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn" data-close-modal>Huỷ</button>
+          <button type="button" class="btn btn-primary" id="btnSaveConfirm">Lưu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved List Modal -->
+  <div class="modal-backdrop" id="savedModal">
+    <div class="modal-card narrow">
+      <div class="modal-header">
+        <strong id="savedModalTitle">Dự án đã lưu</strong>
+        <button type="button" class="btn" data-close-modal>✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="saved-list" id="savedList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Scripts -->
+  <script src="js/units.js"></script>
+  <script src="js/psychrometrics.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/calculators/wheel.js"></script>
+  <script src="js/calculators/cooling-coil.js"></script>
+  <script src="js/calculators/plate-hx.js"></script>
+  <script src="js/calculators/heat-pipe.js"></script>
+  <script src="js/calculators/mixing-box.js"></script>
+  <script src="js/calculators/ahu-system.js"></script>
+  <script src="js/calculators/psychro-calc.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
